@@ -1,0 +1,39 @@
+[project]
+name = "robust-autonomous-parking"
+version = "0.1.0"
+description = "Robust autonomous parking with deep reinforcement learning: PPO, SAC and DPO compared in HighwayEnv"
+requires-python = ">=3.14"
+dependencies = [
+    "gymnasium>=1.4.0",
+    "highway-env>=1.12.1",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.3",
+    "pandas>=3.0.6",
+    "pygame-ce>=2.5.8",
+    "pyyaml>=6.0.3",
+    "stable-baselines3>=2.9.0",
+    "tensorboard>=2.21.0",
+    "torch>=2.14.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.3,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "autonomous_parking"
+
+# CPU-only PyTorch on Linux keeps installs (and CI) small; Windows and macOS
+# wheels on PyPI are already CPU builds. See README for switching to CUDA.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]

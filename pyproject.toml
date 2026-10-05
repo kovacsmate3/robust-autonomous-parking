@@ -35,5 +35,27 @@ explicit = true
 
 [dependency-groups]
 dev = [
+    "poethepoet>=0.48.0",
     "pytest>=9.1.1",
+    "ruff>=0.16.10",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+# Project commands: `uv run poe <task>`. CI runs `poe ci`.
+[tool.poe.tasks]
+test = { cmd = "pytest", help = "Run the test suite" }
+lint = { sequence = [{ cmd = "ruff check ." }, { cmd = "ruff format --check ." }], help = "Lint and check formatting" }
+format = { sequence = [{ cmd = "ruff format ." }, { cmd = "ruff check --fix ." }], help = "Format the code and apply safe lint fixes" }
+check-env = { cmd = "python scripts/check_environment.py", help = "Headless smoke test of the parking environment" }
+sim = { cmd = "python scripts/inspect_parking_env.py", help = "Open the interactive 2D parking simulation" }
+ci = { sequence = ["lint", "test", "check-env"], help = "Everything CI runs: lint, test, check-env" }

@@ -59,5 +59,9 @@ lint = { sequence = [{ cmd = "ruff check ." }, { cmd = "ruff format --check ." }
 format = { sequence = [{ cmd = "ruff format ." }, { cmd = "ruff check --fix ." }], help = "Format the code and apply safe lint fixes" }
 check-env = { cmd = "python scripts/check_environment.py", help = "Headless smoke test of the parking environment" }
 sim = { cmd = "python scripts/inspect_parking_env.py", help = "Open the interactive 2D parking simulation" }
+collect = { cmd = "python scripts/collect_demonstrations.py", help = "Record human parking demonstrations" }
+analyze = { cmd = "python scripts/analyze_demonstrations.py", help = "Replay, export and report demonstrations" }
+train-bc = { cmd = "python scripts/train_bc.py", help = "Train a behavioral-cloning policy" }
+evaluate-bc = { cmd = "python scripts/evaluate_bc.py", help = "Evaluate BC on held-out scenarios" }
 ci = { sequence = ["lint", "test", "check-env"], help = "Everything CI runs: lint, test, check-env" }
 install-hooks = { cmd = "git config core.hooksPath .githooks", help = "Run `poe ci` automatically before every git push" }

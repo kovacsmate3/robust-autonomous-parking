@@ -236,4 +236,7 @@ def test_passes_gymnasium_env_checker(env: RobustParkingEnv) -> None:
 
 
 def test_passes_stable_baselines3_env_checker(env: RobustParkingEnv) -> None:
+    # SB3 captures this space before reset replaces env.action_space. Seed the
+    # captured space so its exact scalar/batched reward check is reproducible.
+    env.action_space.seed(0)
     sb3_check_env(env)

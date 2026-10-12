@@ -19,7 +19,8 @@ Original proposal:
 
 ## Current status
 
-**Milestone 1: simulation foundation only.** There is no RL algorithm and no training code yet.
+The M1 simulation foundation is implemented. A human-demonstration and behavioral-cloning
+workflow is now available; PPO, SAC and DPO training is still planned.
 
 What exists:
 
@@ -28,6 +29,8 @@ What exists:
 - A headless smoke test and an interactive 2D viewer.
 - Tests for the Gymnasium API, the spaces and seeded reproducibility.
 - [docs/environment.md](docs/environment.md), which describes how the simulator behaves.
+- A recording game with shared easy/medium/hard scenarios, replay verification, human baseline
+  CSV/PNG reports and a trainable BC policy. See [docs/human-demonstrations.md](docs/human-demonstrations.md).
 
 ## Setup
 
@@ -58,6 +61,10 @@ The same commands work on Windows, Linux and in CI:
 | `uv run poe format` | Format the code and apply safe lint fixes |
 | `uv run poe check-env` | Headless smoke test of the environment |
 | `uv run poe sim` | Open the simulation window (`uv run poe sim --demo` for the scripted run) |
+| `uv run poe collect --participant mate --level easy` | Record keyboard-controlled parking trials |
+| `uv run poe analyze --data results/demonstrations --replay` | Verify recordings and generate reports |
+| `uv run poe train-bc --data results/demonstrations` | Train BC from successful human trials |
+| `uv run poe evaluate-bc --model results/models/bc.pt` | Evaluate BC with held-out seeds |
 | `uv run poe ci` | Lint, tests and smoke test; run this before pushing |
 | `uv run poe install-hooks` | Run `poe ci` automatically before every `git push` |
 

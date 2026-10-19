@@ -33,10 +33,10 @@ curriculum, LiDAR observations, sensor noise and evaluation metrics.
 ## Workflow
 
 The rules are in [CONTRIBUTING.md](../CONTRIBUTING.md). In short: every change starts from an
-issue, lives on a `feature/<short-name>` branch, and reaches `develop` through a pull request
-that another teammate approves. `main` stays untouched until the project is finished.
+issue, lives on a `feature/<short-name>` branch, and reaches `main` through a pull request
+that another teammate approves.
 
-This milestone is delivered as two pull requests into `develop`:
+This milestone is delivered as two pull requests into `main`:
 
 1. `feature/project-foundation`: issues #1 to #6.
 2. `feature/ci-automation`: issues #7 and #8 (GitHub Actions, Dependabot, pull request

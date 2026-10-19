@@ -6,29 +6,26 @@ How the three of us work in this repository.
 
 1. **Start from an issue.** Every change belongs to a GitHub issue. Create one if it does not
    exist, and put it in the right milestone.
-2. **Branch from `develop`.** Name the branch `feature/<short-name>`, for example
+2. **Branch from `main`.** Name the branch `feature/<short-name>`, for example
    `feature/baseline-reward`.
 3. **Reference the issue in every commit.** End the subject line with the issue number:
    `Add baseline reward (#11)`.
 4. **Check before pushing.** Run `uv run poe ci`.
-5. **Open a pull request into `develop`.** List `Closes #N` in the description for every issue
+5. **Open a pull request into `main`.** List `Closes #N` in the description for every issue
    the pull request completes.
 6. **Get it reviewed.** Another teammate has to approve before anything is merged. Nobody
    merges their own work unreviewed.
 7. **Merge with "Create a merge commit"**, then delete the branch. Do not squash: squashing
    folds the per-issue commits into one.
-8. **Close the issues** listed in the pull request if GitHub has not closed them (see
-   [Repository settings](#repository-settings)).
 
 ## Branches
 
 | Branch | Purpose |
 | --- | --- |
-| `develop` | Integration branch. All work arrives here through reviewed pull requests. |
-| `feature/<short-name>` | One feature or fix, branched from `develop`. |
-| `main` | Left untouched until the project is finished. Then one pull request brings `develop` into `main`. |
+| `main` | Integration branch. All work arrives here through reviewed pull requests. |
+| `feature/<short-name>` | One feature or fix, branched from `main`. |
 
-Never push directly to `develop` or `main`.
+Never push directly to `main`.
 
 ## Commands
 
@@ -60,12 +57,9 @@ Never push directly to `develop` or `main`.
 
 ## Repository settings
 
-These need admin rights, so only the repository owner can apply them.
+This needs admin rights, so only the repository owner can apply it.
 
-- **Make `develop` the default branch.** GitHub closes an issue from `Closes #N` only when the
-  pull request is merged into the default branch. Until this is set, close issues by hand
-  after merging. It also makes new pull requests target `develop`.
-- **Protect `develop` and `main` with a branch ruleset:** require a pull request, require one
+- **Protect `main` with a branch ruleset:** require a pull request, require one
   approval, dismiss stale approvals when new commits are pushed, and block force pushes and
   deletions. For a private repository in a personal account, GitHub offers rulesets only with
   GitHub Pro, which is free through the GitHub Student Developer Pack. Without it, the review

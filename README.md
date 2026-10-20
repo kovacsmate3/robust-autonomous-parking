@@ -54,6 +54,7 @@ The same commands work on Windows, Linux and in CI:
 | `uv run poe check-env` | Headless smoke test of the environment |
 | `uv run poe sim` | Open the simulation window (`uv run poe sim --demo` for the scripted run) |
 | `uv run poe ci` | Lint, tests and smoke test; run this before pushing |
+| `uv run poe install-hooks` | Run `poe ci` automatically before every `git push` |
 
 ## Architecture
 

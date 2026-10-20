@@ -10,7 +10,8 @@ How the three of us work in this repository.
    `feature/baseline-reward`.
 3. **Reference the issue in every commit.** End the subject line with the issue number:
    `Add baseline reward (#11)`.
-4. **Check before pushing.** Run `uv run poe ci`.
+4. **Check before pushing.** Run `uv run poe ci`, or run `uv run poe install-hooks` once and
+   git runs it before every push.
 5. **Open a pull request into `main`.** List `Closes #N` in the description for every issue
    the pull request completes.
 6. **Get it reviewed.** Another teammate has to approve before anything is merged. Nobody
@@ -33,6 +34,7 @@ Never push directly to `main`.
 | --- | --- |
 | `uv sync` | Install the locked dependencies into `.venv` |
 | `uv run poe ci` | Lint, tests and the headless environment check |
+| `uv run poe install-hooks` | Run `poe ci` automatically before every `git push` |
 | `uv run poe format` | Format the code and apply safe lint fixes |
 | `uv run poe test` | Run the tests only |
 | `uv run poe sim` | Open the simulation window |

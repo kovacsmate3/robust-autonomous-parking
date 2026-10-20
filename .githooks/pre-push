@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs the same checks as CI before every push. Enable with `uv run poe install-hooks`;
+# skip once with `git push --no-verify`.
+exec uv run poe ci

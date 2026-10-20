@@ -60,3 +60,4 @@ format = { sequence = [{ cmd = "ruff format ." }, { cmd = "ruff check --fix ." }
 check-env = { cmd = "python scripts/check_environment.py", help = "Headless smoke test of the parking environment" }
 sim = { cmd = "python scripts/inspect_parking_env.py", help = "Open the interactive 2D parking simulation" }
 ci = { sequence = ["lint", "test", "check-env"], help = "Everything CI runs: lint, test, check-env" }
+install-hooks = { cmd = "git config core.hooksPath .githooks", help = "Run `poe ci` automatically before every git push" }

@@ -167,6 +167,9 @@ env = RobustParkingEnv({"vehicles_count": 10}, render_mode="human")
 env = RobustParkingEnv(load_config("configs/environment.yaml"))
 ```
 
+- **`observation.features` maps each feature to its scale.** `RobustParkingEnv` turns it into
+  HighwayEnv's parallel `features` and `scales` lists. The order of the keys is the order of
+  the observation vector.
 - **Nested settings are replaced, not merged.** Passing `{"observation": {...}}` replaces the
   whole observation config, so always give every key of a nested block.
 - **The steering range is set under `action`.** HighwayEnv's parking config also has a

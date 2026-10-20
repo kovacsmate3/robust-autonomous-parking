@@ -184,14 +184,33 @@ def test_yaml_config_builds_a_working_env() -> None:
     environment = RobustParkingEnv(config)
     try:
         for key, value in config.items():
-            assert environment.config[key] == value
-        assert all(isinstance(name, str) for name in config["observation"]["features"])
+            if key != "observation":
+                assert environment.config[key] == value
+        features = config["observation"]["features"]
+        assert environment.config["observation"]["features"] == list(features)
+        assert environment.config["observation"]["scales"] == list(features.values())
 
         environment.reset(seed=0)
         observation, *_ = environment.step(environment.action_space.sample())
         assert observation in environment.observation_space
     finally:
         environment.close()
+
+
+def test_yaml_config_equals_upstream_parking_v0() -> None:
+    environment = RobustParkingEnv(load_config(CONFIG_PATH))
+    upstream = gym.make("parking-v0").unwrapped
+    try:
+        assert environment.config["observation"] == upstream.config["observation"]
+    finally:
+        environment.close()
+        upstream.close()
+
+
+def test_features_cannot_be_given_with_separate_scales() -> None:
+    observation = {"type": "KinematicsGoal", "features": {"x": 100}, "scales": [100]}
+    with pytest.raises(ValueError, match=r"observation\.scales"):
+        RobustParkingEnv({"observation": observation})
 
 
 def test_rgb_array_render_draws_a_frame() -> None:

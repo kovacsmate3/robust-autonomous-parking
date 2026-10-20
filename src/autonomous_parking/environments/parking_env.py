@@ -35,6 +35,25 @@ class RobustParkingEnv(ParkingEnv):
     def __init__(
         self, config: dict[str, Any] | None = None, render_mode: str | None = None
     ) -> None:
+        if config is not None:
+            config = expand_feature_scales(config)
         # AbstractEnv.__init__ calls reset(), so any attribute that _reset()
         # relies on must be set before this call.
         super().__init__(config=config, render_mode=render_mode)
+
+
+def expand_feature_scales(config: dict[str, Any]) -> dict[str, Any]:
+    """Turn ``observation.features`` given as ``{feature: scale}`` into HighwayEnv's lists.
+
+    HighwayEnv expects two parallel lists, ``features`` and ``scales``. Our config
+    keeps each scale next to its feature instead, so the two cannot get out of
+    step. A config that already uses the lists is returned unchanged.
+    """
+    observation = config.get("observation")
+    if not isinstance(observation, dict) or not isinstance(observation.get("features"), dict):
+        return config
+    if "scales" in observation:
+        raise ValueError("observation.features already gives the scales; remove observation.scales")
+    features = observation["features"]
+    expanded = {**observation, "features": list(features), "scales": list(features.values())}
+    return {**config, "observation": expanded}

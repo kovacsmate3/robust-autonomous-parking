@@ -7,8 +7,13 @@
 
 observation:
   type: KinematicsGoal
-  features: ["x", "y", "vx", "vy", "cos_h", "sin_h"]
-  scales: [100, 100, 5, 5, 1, 1]  # each feature is divided by its scale
+  features:  # each feature and the scale it is divided by, in observation order
+    x: 100
+    y: 100
+    vx: 5
+    vy: 5
+    cos_h: 1
+    sin_h: 1
   normalize: false
 
 action:

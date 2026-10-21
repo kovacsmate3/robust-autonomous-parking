@@ -2,6 +2,7 @@
 
 from typing import Any
 
+import numpy as np
 from highway_env.envs.parking_env import ParkingEnv
 
 ENV_ID = "RobustParking-v0"
@@ -40,6 +41,29 @@ class RobustParkingEnv(ParkingEnv):
         # AbstractEnv.__init__ calls reset(), so any attribute that _reset()
         # relies on must be set before this call.
         super().__init__(config=config, render_mode=render_mode)
+
+    def _is_success(self, achieved_goal: np.ndarray, desired_goal: np.ndarray) -> bool:
+        """HighwayEnv's success, narrowed by any ``success_*_tolerance`` that is set."""
+        success = super()._is_success(achieved_goal, desired_goal)
+        position = self.config.get("success_position_tolerance")
+        heading = self.config.get("success_heading_tolerance_degrees")
+        speed = self.config.get("success_speed_tolerance")
+        if not success or (position is None and heading is None and speed is None):
+            return success
+        # HighwayEnv judges success on its fixed PARKING_OBS, not on the configured observation.
+        parking_obs = self.PARKING_OBS["observation"]
+        features, scales = parking_obs["features"], parking_obs["scales"]
+        achieved = dict(zip(features, np.multiply(achieved_goal, scales), strict=True))
+        desired = dict(zip(features, np.multiply(desired_goal, scales), strict=True))
+        position_error = np.hypot(achieved["x"] - desired["x"], achieved["y"] - desired["y"])
+        cross = achieved["sin_h"] * desired["cos_h"] - achieved["cos_h"] * desired["sin_h"]
+        dot = achieved["cos_h"] * desired["cos_h"] + achieved["sin_h"] * desired["sin_h"]
+        heading_error = abs(np.degrees(np.arctan2(cross, dot)))
+        return bool(
+            (position is None or position_error <= position)
+            and (heading is None or heading_error <= heading)
+            and (speed is None or np.hypot(achieved["vx"], achieved["vy"]) <= speed)
+        )
 
 
 def expand_feature_scales(config: dict[str, Any]) -> dict[str, Any]:

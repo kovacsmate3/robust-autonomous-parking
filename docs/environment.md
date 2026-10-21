@@ -1,7 +1,7 @@
 # The parking environment
 
 `RobustParkingEnv` (`src/autonomous_parking/environments/parking_env.py`) subclasses
-HighwayEnv's `ParkingEnv`. Today it adds nothing: with no config it is `parking-v0`, and
+HighwayEnv's `ParkingEnv`. Its additions are all opt-in: with no config it is `parking-v0`, and
 `tests/test_environment.py` checks that both produce the same spaces, config and rollouts.
 
 This page describes what we inherit. The numbers were measured by running the environment
@@ -99,12 +99,28 @@ w      = [1, 0.3, 0, 0, 0.02, 0.02]
   of an episode it lies between about -0.25 and -0.6, depending on the goal spot.
 - Because the features are scaled, 1 m of `x` error costs 0.01 inside the root and 1 m of
   `y` error costs 0.003. Velocity has weight 0.
-- `collision_reward` is -5 and is added on the step in which the car has crashed.
+- `collision_reward` is -5 and is added on the step in which the car has crashed. A crash
+  ends the episode, so it is paid once.
+- There is no success bonus. Reaching the goal is rewarded only by ending the stream of
+  negative goal terms.
 
 `compute_reward(achieved_goal, desired_goal, info)` returns only the goal term and accepts
 batches. The step reward equals it except on a crash, where it is 5 lower. Hindsight
 Experience Replay recomputes rewards with `compute_reward`, so relabelled transitions would
 lose the collision penalty. This needs care if HER is used.
+
+How the pieces relate:
+
+- **Success sits on the same scale as the goal term.** The episode succeeds once the goal
+  term rises above `-success_goal_reward` = -0.12 (see below). Every step before that costs
+  between about 0.12 and 0.6.
+- **A crash is cheap compared with a timeout.** -5 equals roughly 8 to 20 steps at the start
+  distance, while a 500-step timeout there costs about -125 to -300. An agent that cannot yet
+  park can therefore score better by driving into a wall early than by searching for the
+  spot. Watch the collision rate in early runs.
+- **Stricter success does not change the reward.** The tolerances below only decide when an
+  episode counts as parked and ends. Velocity has weight 0, so the reward gives no signal to
+  slow down; a speed tolerance makes success harder without telling the agent why.
 
 ## End of an episode
 
@@ -129,8 +145,44 @@ Two consequences of this definition:
 - **Speed is ignored.** A car passing over the goal at 10 m/s counts as parked.
 - **Direction matters.** A car on the goal but facing the opposite way does not succeed.
 
-These tolerances are loose for a 4 m by 8 m spot. Defining our own success and failure
-conditions is issue [#10](https://github.com/adorjannm/EIENAP9-project/issues/10).
+These tolerances are loose for a 4 m by 8 m spot.
+
+### Stricter success (opt-in)
+
+Three config keys narrow success further. Each defaults to `None`, which leaves that check
+off, so `RobustParkingEnv()` keeps the baseline above.
+
+| Key | Unit | Success requires |
+| --- | --- | --- |
+| `success_position_tolerance` | m | distance from the car centre to the spot centre ≤ value |
+| `success_heading_tolerance_degrees` | degrees | absolute heading error ≤ value |
+| `success_speed_tolerance` | m/s | absolute speed ≤ value |
+
+- The checks are added **on top of** the goal-term test, never instead of it, so success can
+  only get stricter: a loose tolerance never admits a pose the baseline rejects.
+- A value exactly at the tolerance counts as success.
+- The errors are computed from `achieved_goal` and `desired_goal` of HighwayEnv's internal
+  goal observation (`ParkingEnv.PARKING_OBS`), which is fixed and independent of the
+  configured `observation`.
+- Termination and `info["is_success"]` both use this check, so a stricter success also keeps
+  the episode running until the car really is parked.
+- The values are chosen after the first runs
+  ([#14](https://github.com/adorjannm/EIENAP9-project/issues/14)); `configs/environment.yaml`
+  sets all three to `null` until then. For comparison, the human-demonstration benchmark uses
+  0.75 m, 10 degrees and 0.2 m/s, plus containment in the spot and a 1 s hold.
+
+### Counting outcomes
+
+An episode ends in exactly one of these ways for the evaluation metrics:
+
+| Outcome | Test on the last step |
+| --- | --- |
+| collision | `info["crashed"]` |
+| success | `info["is_success"]` and not crashed |
+| timeout | `truncated` and neither of the above |
+
+A car can be crashed while inside the success tolerances, for example after touching a
+parked neighbour; counting it as a collision keeps the two rates disjoint.
 
 ## Reproducibility
 

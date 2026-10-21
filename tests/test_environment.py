@@ -8,7 +8,7 @@ import numpy as np
 import pygame
 import pytest
 from gymnasium.utils.env_checker import check_env
-from stable_baselines3.common.env_checker import check_env as sb3_check_env
+from stable_baselines3.common import env_checker as sb3_env_checker
 
 from autonomous_parking.environments import ENV_ID, RobustParkingEnv
 from autonomous_parking.utils.config import load_config
@@ -235,8 +235,23 @@ def test_passes_gymnasium_env_checker(env: RobustParkingEnv) -> None:
     check_env(env, skip_render_check=True)
 
 
-def test_passes_stable_baselines3_env_checker(env: RobustParkingEnv) -> None:
-    # SB3 captures this space before reset replaces env.action_space. Seed the
-    # captured space so its exact scalar/batched reward check is reproducible.
-    env.action_space.seed(0)
-    sb3_check_env(env)
+def check_goal_reward_within_tolerance(
+    obs: Observation, env: RobustParkingEnv, reward: float, info: dict
+) -> None:
+    """SB3's goal-env reward check, comparing scalar and batched rewards within a tolerance."""
+    achieved, desired = obs["achieved_goal"], obs["desired_goal"]
+    assert reward == env.compute_reward(achieved, desired, info)
+    batch = env.compute_reward(np.stack([achieved] * 2), np.stack([desired] * 2), [info] * 2)
+    assert batch.shape == (2,)
+    np.testing.assert_allclose(batch, reward)
+
+
+def test_passes_stable_baselines3_env_checker(
+    env: RobustParkingEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # SB3 compares these with ==, but np.dot sums 1-D and 2-D goals in a different
+    # order, so about 10% of steps differ in the last bit.
+    monkeypatch.setattr(
+        sb3_env_checker, "_check_goal_env_compute_reward", check_goal_reward_within_tolerance
+    )
+    sb3_env_checker.check_env(env)

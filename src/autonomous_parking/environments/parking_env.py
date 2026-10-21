@@ -9,6 +9,7 @@ from highway_env.vehicle.kinematics import Vehicle
 
 ENV_ID = "RobustParking-v0"
 START_AREA = np.array([30.0, 17.0])  # half-size [m]; any heading stays clear of the walls
+START_CLEARANCE = 1.0  # m, smallest gap between a random start and any other vehicle
 
 
 class RobustParkingEnv(ParkingEnv):
@@ -69,14 +70,20 @@ class RobustParkingEnv(ParkingEnv):
         while True:
             vehicle.position = self.np_random.uniform(-START_AREA, START_AREA)
             near_goal = np.linalg.norm(vehicle.position - vehicle.goal.position) < vehicle.LENGTH
-            if not near_goal and not any(overlaps(vehicle, other) for other in others):
+            blocked = any(overlaps(vehicle, other, START_CLEARANCE) for other in others)
+            if not near_goal and not blocked:
                 break
         vehicle.on_state_update()
 
 
-def overlaps(first: Vehicle, second: Vehicle) -> bool:
+def overlaps(first: Vehicle, second: Vehicle, margin: float = 0.0) -> bool:
+    """Whether ``first`` intersects ``second`` enlarged by ``margin`` on every side."""
+    half = np.array([second.LENGTH, second.WIDTH]) / 2 + margin
+    corners = half * np.array([[-1, -1], [-1, 1], [1, 1], [1, -1], [-1, -1]])
+    c, s = np.cos(second.heading), np.sin(second.heading)
+    enlarged = corners @ np.array([[c, s], [-s, c]]) + second.position
     still = np.zeros(2)
-    return utils.are_polygons_intersecting(first.polygon(), second.polygon(), still, still)[0]
+    return utils.are_polygons_intersecting(first.polygon(), enlarged, still, still)[0]
 
 
 def expand_feature_scales(config: dict[str, Any]) -> dict[str, Any]:

@@ -33,11 +33,12 @@ read with `config.get`, so they do not appear in `env.config` unless set.
 
 | Key | Default | When set |
 | --- | --- | --- |
-| `random_start` | `false` | The car starts at a uniformly drawn position with `\|x\| <= 30`, `\|y\| <= 17`, instead of `(0, 0)`. Positions where it would overlap a parked vehicle, or lie within 5 m of the goal centre, are redrawn. The heading is drawn as before. |
+| `random_start` | `false` | The car starts at a uniformly drawn position with `\|x\| <= 30`, `\|y\| <= 17`, instead of `(0, 0)`. Positions where it would come within 1 m of a parked vehicle, or lie within 5 m of the goal centre, are redrawn. The heading is drawn as before. |
 | `vehicles_count_range` | `null` | `[low, high]`: each episode draws the number of parked vehicles uniformly from `low` to `high`, both included. It overrides `vehicles_count`. At most 26 spots are free. |
 
 The start area keeps the whole car inside the walls for any heading. It includes the aisle and
-the empty spots. A start can touch a parked vehicle without overlapping it.
+the empty spots. The 1 m clearance (`START_CLEARANCE`) is checked against each parked vehicle
+enlarged by 1 m on every side, so the gap to its outline is at least 1 m.
 
 ```python
 env = RobustParkingEnv({"random_start": True, "vehicles_count_range": [0, 10]})

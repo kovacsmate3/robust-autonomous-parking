@@ -8,10 +8,11 @@ import numpy as np
 import pygame
 import pytest
 from gymnasium.utils.env_checker import check_env
+from highway_env.vehicle.kinematics import Vehicle
 from stable_baselines3.common.env_checker import check_env as sb3_check_env
 
 from autonomous_parking.environments import ENV_ID, RobustParkingEnv
-from autonomous_parking.environments.parking_env import START_AREA, overlaps
+from autonomous_parking.environments.parking_env import START_AREA, START_CLEARANCE, overlaps
 from autonomous_parking.environments.seeds import TEST_SEEDS, TRAIN_SEEDS
 from autonomous_parking.utils.config import load_config
 
@@ -205,6 +206,18 @@ def test_randomized_scenario_is_reproducible_from_seed() -> None:
         second.close()
 
 
+def gap(first: Vehicle, second: Vehicle) -> float:
+    """Shortest distance between the outlines of two vehicles that do not overlap."""
+
+    def to_outline(point: np.ndarray, outline: np.ndarray) -> float:
+        starts, edges = outline[:-1], np.diff(outline, axis=0)
+        t = np.clip(np.sum((point - starts) * edges, axis=1) / np.sum(edges**2, axis=1), 0, 1)
+        return float(np.min(np.linalg.norm(starts + t[:, None] * edges - point, axis=1)))
+
+    a, b = first.polygon(), second.polygon()
+    return min(*(to_outline(p, b) for p in a[:-1]), *(to_outline(p, a) for p in b[:-1]))
+
+
 def test_random_start_is_in_the_lot_and_clear_of_parked_vehicles() -> None:
     environment = RobustParkingEnv({"random_start": True, "vehicles_count": 26})
     try:
@@ -214,6 +227,7 @@ def test_random_start_is_in_the_lot_and_clear_of_parked_vehicles() -> None:
             assert len(parked) == 26
             assert np.all(np.abs(car.position) <= START_AREA)
             assert not any(overlaps(car, other) for other in parked)
+            assert min(gap(car, other) for other in parked) >= START_CLEARANCE - 1e-9
             *_, info = environment.step(np.zeros(2, dtype=np.float32))  # standing still
             assert not info["crashed"]
     finally:

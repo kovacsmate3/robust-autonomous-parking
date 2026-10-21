@@ -60,8 +60,8 @@ On Windows with CPython 3.14.3:
 
 Things this milestone found that need a decision later:
 
-1. **DPO is not defined in the reference paper.** Agree which algorithm and implementation we
-   mean before starting [#16](https://github.com/adorjannm/EIENAP9-project/issues/16).
+1. **DPO is not defined in the reference paper.** Settled on 2026-10-21: we use DDPG. See
+   [#16](https://github.com/adorjannm/EIENAP9-project/issues/16).
 2. **The agent cannot see obstacles.** The observation holds only the car and the goal, so
    parked vehicles and walls are invisible. See
    [#9](https://github.com/adorjannm/EIENAP9-project/issues/9).
@@ -69,7 +69,7 @@ Things this milestone found that need a decision later:
    and up to 4.8 m of error along the spot is accepted. See
    [#10](https://github.com/adorjannm/EIENAP9-project/issues/10).
 4. **The collision penalty is outside `compute_reward`.** This matters if we use Hindsight
-   Experience Replay. See [#11](https://github.com/adorjannm/EIENAP9-project/issues/11).
+   Experience Replay. See [#15](https://github.com/adorjannm/EIENAP9-project/issues/15).
 5. **Stable-Baselines3 2.9.0 does not list Python 3.14 as supported.** It passed our checks.
    If it breaks later, the fallback is Python 3.13.
 6. **Gymnasium 1.4.0 was released on the day of this setup.** It passed our checks and is
@@ -81,10 +81,11 @@ Details and measurements are in [environment.md](environment.md).
 
 | GitHub milestone | Issues |
 | --- | --- |
-| M1: Simulation foundation | #1 to #8 |
-| M2: Environment and reward design | #9 observation and action spaces, #10 success and failure conditions, #11 baseline reward, #12 reward variants, #13 environment randomization |
-| M3: Algorithms | #14 baseline PPO, #15 SAC, #16 DPO |
-| M4: Curriculum, generalization and robustness | #17 curriculum learning, #18 held-out generalization evaluation, #19 sensor-noise robustness |
+| M1: Simulation foundation | #1 to #7 (#8 dropped) |
+| M2: Environment and reward design | #9 observation and action spaces, #10 success and failure conditions, #12 reward variants, #13 environment randomization, #24 human demonstrations and behavioral cloning (done) |
+| M3: Algorithms | #29 shared training and evaluation pipeline, #14 baseline PPO, #15 SAC, #16 DDPG |
+| M4: Curriculum, generalization and robustness | #17 curriculum learning, #18 held-out generalization evaluation, #19 sensor-noise robustness, #30 final comparison |
 
-The issues for M2 to M4 are short placeholders taken from the accepted project description.
-Refine each one before starting it.
+Revised on 2026-10-21: M3 comes first. PPO, SAC and DDPG train on the unchanged baseline
+environment through #29, and M2 then makes the task harder. #11 (baseline reward) was folded
+into #10 and #15. The order to work in is the "Next milestones" list in the README.

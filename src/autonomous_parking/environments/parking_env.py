@@ -30,7 +30,7 @@ class RobustParkingEnv(ParkingEnv):
 
     * draw all randomness from ``self.np_random``, so that ``reset(seed=...)``
       reproduces a scenario;
-    * keep the environment free of anything specific to PPO, SAC or DPO.
+    * keep the environment free of anything specific to PPO, SAC or DDPG.
     """
 
     def __init__(

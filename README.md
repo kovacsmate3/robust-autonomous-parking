@@ -12,6 +12,11 @@ orientation accuracy, trajectory efficiency and robustness to sensor noise.
 
 Reference paper: [Automated Parking Trajectory Generation Using Deep Reinforcement Learning](https://arxiv.org/pdf/2504.21071).
 
+Original proposal:
+
+    We will develop an autonomous parking agent using Deep Reinforcement Learning, comparing at least three algorithms: PPO, SAC, and DPO, in a simulated environment. The project will investigate reward shaping, curriculum learning, and environment randomization to improve parking performance and generalization to unseen situations. The agent will be evaluated using success rate, collision rate, positioning/orientation accuracy, trajectory efficiency, and robustness to sensor noise.
+
+
 ## Current status
 
 **Milestone 1: simulation foundation only.** There is no RL algorithm and no training code yet.

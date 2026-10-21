@@ -45,3 +45,7 @@ duration: 100  # s of simulated time before the episode is truncated
 controlled_vehicles: 1
 vehicles_count: 0  # parked vehicles; 10 reproduces parking-parked-v0
 add_walls: true
+
+# Randomization (RobustParkingEnv only; the values below leave parking-v0 unchanged)
+random_start: false  # true: start anywhere in the lot instead of at (0, 0)
+vehicles_count_range: null  # [low, high]: draw the parked vehicles per episode; overrides vehicles_count

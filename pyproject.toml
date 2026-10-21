@@ -1,7 +1,7 @@
 [project]
 name = "robust-autonomous-parking"
 version = "0.1.0"
-description = "Robust autonomous parking with deep reinforcement learning: PPO, SAC and DPO compared in HighwayEnv"
+description = "Robust autonomous parking with deep reinforcement learning: PPO, SAC and DDPG compared in HighwayEnv"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [

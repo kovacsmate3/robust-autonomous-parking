@@ -61,6 +61,8 @@ The same commands work on Windows, Linux and in CI:
 | `uv run poe ci` | Lint, tests and smoke test; run this before pushing |
 | `uv run poe install-hooks` | Run `poe ci` automatically before every `git push` |
 
+GitHub Actions runs lint and tests on Linux for every pull request and push to `main`.
+
 ## Architecture
 
 ```text

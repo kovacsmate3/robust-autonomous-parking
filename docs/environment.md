@@ -1,0 +1,195 @@
+# The parking environment
+
+`RobustParkingEnv` (`src/autonomous_parking/environments/parking_env.py`) subclasses
+HighwayEnv's `ParkingEnv`. Today it adds nothing: with no config it is `parking-v0`, and
+`tests/test_environment.py` checks that both produce the same spaces, config and rollouts.
+
+This page describes what we inherit. The numbers were measured by running the environment
+with HighwayEnv 1.12.1, not copied from its documentation.
+
+## The scene
+
+Positions are in metres. On screen, `x` grows to the right and `y` grows **downwards**. A
+heading of 0 points along `+x`, and a positive heading turns clockwise on screen.
+
+- **Parking lot:** 28 spots in two rows of 14. Each spot is 4 m wide and 8 m long. The rows
+  span `x` from -28 to 28, at `y` from 10 to 18 and from -18 to -10.
+- **Walls:** a 70 m by 42 m rectangle around the lot, at `x = ±35` and `y = ±21`.
+- **Car:** 5 m long and 2 m wide. It always starts at `(0, 0)` with speed 0 and a heading
+  drawn uniformly from the full circle.
+- **Goal:** the centre of one spot, drawn at random. `x` is one of -26, -22, ..., 26 and `y`
+  is 14 or -14. The goal heading points at the nearer wall (+90 degrees in the `y = 14` row,
+  -90 degrees in the `y = -14` row), so the car has to drive in nose first.
+- **Parked vehicles:** `vehicles_count` other spots, drawn at random, each hold a stationary
+  vehicle. The default is 0.
+
+Only the start heading, the goal spot and the parked spots are random.
+
+## Observation
+
+A `Dict` with three entries, each a `Box(-inf, inf, (6,), float64)`:
+
+| Key | Content |
+| --- | --- |
+| `observation` | state of the car |
+| `achieved_goal` | the same six numbers as `observation` |
+| `desired_goal` | state of the goal, in the same format |
+
+The six features and what each is divided by:
+
+| Index | Feature | Meaning | Divided by |
+| --- | --- | --- | --- |
+| 0 | `x` | position | 100 |
+| 1 | `y` | position | 100 |
+| 2 | `vx` | `speed * cos(heading)` | 5 |
+| 3 | `vy` | `speed * sin(heading)` | 5 |
+| 4 | `cos_h` | cosine of the heading | 1 |
+| 5 | `sin_h` | sine of the heading | 1 |
+
+The goal has zero velocity, so `desired_goal[2:4]` is always 0.
+
+Things to keep in mind:
+
+- **Walls and parked vehicles are not observed.** With `vehicles_count > 0` the agent cannot
+  see what it must avoid. This is why proximity or LiDAR observations are planned.
+- **The bounds are infinite.** Gymnasium's environment checker warns about this.
+
+## Action
+
+A `Box(-1, 1, (2,), float32)`:
+
+| Index | Control | -1 | +1 |
+| --- | --- | --- | --- |
+| 0 | acceleration | -5 m/s² (brake, then reverse) | +5 m/s² |
+| 1 | steering angle | -45 degrees (left) | +45 degrees (right) |
+
+Values outside `[-1, 1]` are clipped. The action space is continuous and the same for every
+algorithm.
+
+## Dynamics and timing
+
+The car follows a kinematic bicycle model with steering angle `d`, acceleration `a`, speed
+`v`, heading `h` and car length `L = 5` m:
+
+```text
+beta = atan(0.5 * tan(d))
+x'   = v * cos(h + beta)
+y'   = v * sin(h + beta)
+h'   = v * sin(beta) / (L / 2)
+v'   = a
+```
+
+- The simulation runs at 15 Hz and the agent acts at 5 Hz. One `step()` holds the action for
+  3 simulation steps, which is 0.2 s.
+- One step of full throttle from rest gives 1.0 m/s; one step of full brake gives -1.0 m/s.
+  Negative speed is reverse.
+- At 5 m/s, one step of full steering turns the car by 10.25 degrees.
+- Speed is limited to ±40 m/s, far above anything useful in the lot.
+- Without rendering, a single environment ran at about 160 steps per second on the machine
+  used for this milestone.
+
+## Reward
+
+```text
+reward = -(w . |achieved_goal - desired_goal|) ** 0.5  +  collision_reward * crashed
+w      = [1, 0.3, 0, 0, 0.02, 0.02]
+```
+
+- The first term is the goal term. It is 0 on the goal and negative elsewhere; at the start
+  of an episode it lies between about -0.25 and -0.6, depending on the goal spot.
+- Because the features are scaled, 1 m of `x` error costs 0.01 inside the root and 1 m of
+  `y` error costs 0.003. Velocity has weight 0.
+- `collision_reward` is -5 and is added on the step in which the car has crashed.
+
+`compute_reward(achieved_goal, desired_goal, info)` returns only the goal term and accepts
+batches. The step reward equals it except on a crash, where it is 5 lower. Hindsight
+Experience Replay recomputes rewards with `compute_reward`, so relabelled transitions would
+lose the collision penalty. This needs care if HER is used.
+
+## End of an episode
+
+| Flag | When |
+| --- | --- |
+| `terminated` | the car crashed into a wall or a parked vehicle, or the goal was reached |
+| `truncated` | 100 s of simulated time have passed, which is 500 steps |
+
+`info` contains `is_success`, `crashed`, `speed` and `action`.
+
+**Success** means the goal term is above -0.12, that is, the weighted error is below 0.0144.
+With the other errors at zero, this allows:
+
+| Error | Largest value that still counts as success |
+| --- | --- |
+| across the spot (`x`) | 1.44 m |
+| along the spot (`y`) | 4.80 m |
+| heading | 33.6 degrees |
+
+Two consequences of this definition:
+
+- **Speed is ignored.** A car passing over the goal at 10 m/s counts as parked.
+- **Direction matters.** A car on the goal but facing the opposite way does not succeed.
+
+These tolerances are loose for a 4 m by 8 m spot. Defining our own success and failure
+conditions is issue [#10](https://github.com/adorjannm/EIENAP9-project/issues/10).
+
+## Reproducibility
+
+- `env.reset(seed=42)` always produces the same scenario, on the same or a new environment.
+- Resets without a seed continue the random stream, so `reset(seed=s)` followed by any number
+  of `reset()` calls gives the same sequence of scenarios every time.
+- The same seed and the same actions give the same observations and rewards.
+
+Two details behave differently:
+
+- **`reset()` replaces `env.action_space`.** Seeding the action space only lasts until the
+  next reset; seed it again after each reset if you sample from it.
+- **`info["action"]` returned by `reset()` is random** and does not depend on the seed.
+  Compare observations, not reset infos.
+
+## `parking-v0` and `parking-parked-v0`
+
+`parking-parked-v0` is `parking-v0` with `vehicles_count: 10`. Its observation, action and
+reward are identical, so the ten parked vehicles are obstacles the agent cannot see.
+
+Its class takes no arguments, so `gym.make("parking-parked-v0", render_mode=...)` and
+`gym.make("parking-parked-v0", config=...)` both fail. We get the same scene from our own
+class instead:
+
+```python
+env = RobustParkingEnv({"vehicles_count": 10}, render_mode="human")
+```
+
+## Configuration
+
+`configs/environment.yaml` lists the settings that define the task. Pass them as a dict:
+
+```python
+env = RobustParkingEnv(load_config("configs/environment.yaml"))
+```
+
+- **`observation.features` maps each feature to its scale.** `RobustParkingEnv` turns it into
+  HighwayEnv's parallel `features` and `scales` lists. The order of the keys is the order of
+  the observation vector.
+- **Nested settings are replaced, not merged.** Passing `{"observation": {...}}` replaces the
+  whole observation config, so always give every key of a nested block.
+- **The steering range is set under `action`.** HighwayEnv's parking config also has a
+  top-level `steering_range` key, but nothing reads it.
+- Rendering and manual-control keys keep HighwayEnv's defaults unless a script sets them.
+
+## Extending the environment
+
+`AbstractEnv.__init__` calls `reset()`. Any attribute that `_reset()` needs must therefore be
+set **before** `super().__init__()` in `RobustParkingEnv.__init__`.
+
+Each planned feature has a natural place:
+
+| Feature | Override or change |
+| --- | --- |
+| Reward variants | `compute_reward`, `_reward` |
+| Success and failure conditions | `_is_success`, `_is_terminated`, `_is_truncated` |
+| Random start poses, targets and obstacles; curriculum stages | `_create_vehicles`, `_create_road`, new keys in `default_config` |
+| LiDAR or proximity observations, sensor noise | the `observation` config and `define_spaces` |
+| Extra evaluation metrics | `_info` |
+
+Add each feature as a config key whose default leaves the behaviour unchanged, so that
+`RobustParkingEnv()` stays equal to `parking-v0` and remains the baseline.

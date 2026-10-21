@@ -1,0 +1,132 @@
+# Robust Autonomous Parking with Deep Reinforcement Learning
+
+## Project goal
+
+We train an agent to park a car in simulation with deep reinforcement learning and compare at
+least three algorithms: **PPO, SAC and DPO**. The project studies reward shaping, curriculum
+learning, environment randomization, generalization to unseen parking situations and
+robustness to sensor noise.
+
+Agents will be evaluated on parking success rate, collision rate, final position and
+orientation accuracy, trajectory efficiency and robustness to sensor noise.
+
+Reference paper: [Automated Parking Trajectory Generation Using Deep Reinforcement Learning](https://arxiv.org/pdf/2504.21071).
+
+## Current status
+
+**Milestone 1: simulation foundation only.** There is no RL algorithm and no training code yet.
+
+What exists:
+
+- `RobustParkingEnv`, our environment class on top of [HighwayEnv](https://github.com/Farama-Foundation/HighwayEnv)'s
+  parking task. Today it behaves exactly like `parking-v0`; a test checks this.
+- A headless smoke test and an interactive 2D viewer.
+- Tests for the Gymnasium API, the spaces and seeded reproducibility.
+- [docs/environment.md](docs/environment.md), which describes how the simulator behaves.
+
+## Setup
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then from a clean checkout:
+
+```bash
+uv sync
+uv run pytest
+uv run python scripts/check_environment.py
+uv run python scripts/inspect_parking_env.py
+```
+
+`uv sync` creates `.venv` with the exact versions from `uv.lock`, and downloads Python 3.14
+if it is not installed.
+
+The last command opens the simulation window. Drive with the arrow keys, press `R` to reset
+and `Esc` to quit. Add `--demo` for a scripted run that checks forward, steering, braking and
+reverse by itself, and `--parked 10` to add parked vehicles.
+
+## Commands
+
+The same commands work on Windows, Linux and in CI:
+
+| Command | What it does |
+| --- | --- |
+| `uv run poe test` | Run the tests |
+| `uv run poe lint` | Check linting and formatting with ruff |
+| `uv run poe format` | Format the code and apply safe lint fixes |
+| `uv run poe check-env` | Headless smoke test of the environment |
+| `uv run poe sim` | Open the simulation window (`uv run poe sim --demo` for the scripted run) |
+| `uv run poe ci` | Lint, tests and smoke test; run this before pushing |
+| `uv run poe install-hooks` | Run `poe ci` automatically before every `git push` |
+
+## Architecture
+
+```text
+src/autonomous_parking/
+    environments/   RobustParkingEnv; the only place that knows about the simulator
+    agents/         PPO, SAC and DPO; nothing here may leak into the environment
+    training/       training entry points
+    evaluation/     metrics and held-out evaluation
+    utils/          shared helpers, such as config loading
+configs/            environment.yaml now; one file per algorithm later
+scripts/            runnable checks and tools
+tests/              pytest tests
+results/            models, logs, figures and videos; contents are ignored by Git
+docs/               environment description and the milestone plan
+```
+
+Environment settings live in `configs/environment.yaml` and are kept separate from algorithm
+settings, so that all three algorithms run on the same environment.
+
+```python
+from autonomous_parking.environments import RobustParkingEnv
+from autonomous_parking.utils.config import load_config
+
+env = RobustParkingEnv(load_config("configs/environment.yaml"))
+observation, info = env.reset(seed=42)  # the same seed gives the same scenario
+```
+
+## Technical decisions
+
+- **Python 3.14 works without compatibility problems.** Checked on CPython 3.14.3 with the
+  versions below: all tests pass, the Gymnasium and Stable-Baselines3 environment checkers
+  pass, and short PPO and SAC runs complete.
+
+  | Package | Version |
+  | --- | --- |
+  | gymnasium | 1.4.0 |
+  | highway-env | 1.12.1 |
+  | stable-baselines3 | 2.9.0 |
+  | torch | 2.14.1 |
+  | numpy | 2.5.3 |
+  | pandas | 3.0.6 |
+  | matplotlib | 3.11.2 |
+  | pygame-ce | 2.5.8 |
+  | tensorboard | 2.21.0 |
+
+- **Stable-Baselines3 2.9.0 does not list Python 3.14 as supported**, although it installs and
+  passed every check above. Report anything odd you see from it.
+- **`pygame-ce`, not `pygame`.** HighwayEnv depends on `pygame-ce`. Both provide the same
+  `pygame` module and `pygame` has no Python 3.14 build, so never add `pygame`.
+- **PyTorch is CPU-only.** The CPU build keeps installs small and is enough for the current
+  low-dimensional observation. To use a GPU, point the `torch` source in `pyproject.toml` at a
+  CUDA index as described in the [uv PyTorch guide](https://docs.astral.sh/uv/guides/integration/pytorch/)
+  and run `uv lock`.
+- **`RobustParkingEnv()` without a config equals `parking-v0`.** Each project feature will be
+  an opt-in config key, so the baseline stays available for comparisons.
+
+## Next milestones
+
+1. Finalize observation/action spaces ([#9](https://github.com/adorjannm/EIENAP9-project/issues/9)).
+2. Define success/failure conditions ([#10](https://github.com/adorjannm/EIENAP9-project/issues/10)).
+3. Implement baseline reward ([#11](https://github.com/adorjannm/EIENAP9-project/issues/11)).
+4. Implement reward variants ([#12](https://github.com/adorjannm/EIENAP9-project/issues/12)).
+5. Add environment randomization ([#13](https://github.com/adorjannm/EIENAP9-project/issues/13)).
+6. Train baseline PPO ([#14](https://github.com/adorjannm/EIENAP9-project/issues/14)).
+7. Train SAC ([#15](https://github.com/adorjannm/EIENAP9-project/issues/15)).
+8. Integrate DPO ([#16](https://github.com/adorjannm/EIENAP9-project/issues/16)).
+9. Add curriculum learning ([#17](https://github.com/adorjannm/EIENAP9-project/issues/17)).
+10. Add held-out generalization evaluation ([#18](https://github.com/adorjannm/EIENAP9-project/issues/18)).
+11. Add sensor-noise robustness experiments ([#19](https://github.com/adorjannm/EIENAP9-project/issues/19)).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch, issue and review rules, and
+[docs/plan.md](docs/plan.md) for the plan behind this milestone.

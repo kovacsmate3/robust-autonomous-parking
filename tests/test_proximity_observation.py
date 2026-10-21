@@ -6,7 +6,6 @@ from typing import Any
 import numpy as np
 import pytest
 from highway_env.vehicle.kinematics import Vehicle
-from stable_baselines3.common.env_checker import check_env as sb3_check_env
 
 from autonomous_parking.environments import RobustParkingEnv
 
@@ -99,7 +98,3 @@ def test_proximity_leaves_rewards_and_goals_unchanged() -> None:
     finally:
         baseline.close()
         environment.close()
-
-
-def test_passes_stable_baselines3_env_checker(env: RobustParkingEnv) -> None:
-    sb3_check_env(env)

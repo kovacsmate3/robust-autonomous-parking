@@ -88,6 +88,8 @@ observation:
   every ray although a wall is 2.5 m away. At 60 m the only effect is that a side wall 56 to
   60 m away can read 1.
 - HighwayEnv's viewer does not draw the rays.
+- The demonstration environment (`docs/human-demonstrations.md`) uses this observation with
+  16 rays and a 60 m range.
 
 ## Action
 

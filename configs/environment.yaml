@@ -17,6 +17,8 @@ observation:
     cos_h: 1
     sin_h: 1
   normalize: false
+  # Opt-in LiDAR distances to walls and parked vehicles, appended to `observation`:
+  # proximity: {cells: 16, maximum_range: 60}
 
 action:
   type: ContinuousAction  # [acceleration, steering], each in [-1, 1]

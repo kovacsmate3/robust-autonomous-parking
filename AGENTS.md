@@ -65,7 +65,7 @@ versions between runs that will be compared.
 
 - Observation: goal-conditioned `Dict` (`observation`, `achieved_goal`, `desired_goal`), each 6
   features `[x, y, vx, vy, cos_h, sin_h]` scaled by `[100, 100, 5, 5, 1, 1]`. Walls and parked
-  cars are **not** observed (issue #9). Bounds are infinite.
+  cars are **not** observed unless the opt-in `observation.proximity` is set (#9). Bounds are infinite.
 - Action: `Box(-1, 1, (2,))` = [acceleration ±5 m/s², steering ±45°]. Policy runs at 5 Hz,
   physics at 15 Hz.
 - Reward: `-(w · |achieved - desired|) ** 0.5` with `w = [1, 0.3, 0, 0, 0.02, 0.02]`, plus

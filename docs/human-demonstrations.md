@@ -44,11 +44,13 @@ it never overwrites an existing recording.
 
 ## Observation, reward and success
 
-The three six-feature goal-observation arrays are retained. A fourth `proximity` array gives
-16 obstacle distances, divided by a 50 m range and clipped to [0, 1]. Rays are aligned to world
-directions, starting at +x. Solid walls and parked vehicles are observed; the goal landmark
-is excluded. Heading is available through the original cosine/sine features. Default flattened
-input size is 34. These are simulator ground-truth sensors, not a real-camera reconstruction.
+The collection environment turns on the proximity observation from
+[`environment.md`](environment.md#proximity-observation-opt-in) with 16 rays and a 60 m range,
+unless the config gives its own `observation.proximity`. The `observation` array therefore
+holds the six goal features followed by 16 obstacle distances in [0, 1]; `achieved_goal` and
+`desired_goal` keep six features. Rays are aligned to world directions, starting at +x. Solid
+walls and parked vehicles are observed; the goal landmark is excluded. Default flattened input
+size is 34. These are simulator ground-truth sensors, not a real-camera reconstruction.
 
 Success requires all of the following for one continuous simulated second:
 
@@ -59,7 +61,7 @@ Success requires all of the following for one continuous simulated second:
 The hold resets immediately when a condition fails. Collision ends the attempt as `crash`;
 the configured simulated-time limit ends it as `timeout`. Success, crash and timeout are
 physical terminal outcomes. Manual resets, skips and exits are separate abort labels and do
-not fabricate Gymnasium termination/truncation flags. Thresholds and sensing can be configured
+not fabricate Gymnasium termination/truncation flags. Success thresholds can be configured
 in the benchmark's `collection` mapping. The inherited distance reward is unchanged, including
 its separate collision penalty (-500, from `configs/environment.yaml`); this work does not
 introduce HER reward relabeling.

@@ -20,7 +20,8 @@ Original proposal:
 ## Current status
 
 The M1 simulation foundation is implemented. A human-demonstration and behavioral-cloning
-workflow is now available; PPO, SAC and DPO training is still planned.
+workflow is now available, and PPO, SAC and DDPG share one training and evaluation pipeline;
+tuned training runs are still planned.
 
 What exists:
 
@@ -65,6 +66,8 @@ The same commands work on Windows, Linux and in CI:
 | `uv run poe analyze --data results/demonstrations --replay` | Verify recordings and generate reports |
 | `uv run poe train-bc --data results/demonstrations` | Train BC from successful human trials |
 | `uv run poe evaluate-bc --model results/models/bc.pt` | Evaluate BC with held-out seeds |
+| `uv run poe train --algo ppo --seed 0` | Train PPO, SAC or DDPG into `results/models/ppo-seed0`, TensorBoard logs in `results/logs` |
+| `uv run poe evaluate --run results/models/ppo-seed0` | Deterministic evaluation on 100 fixed seeds; CSVs in `<run>/evaluation` |
 | `uv run poe ci` | Lint, tests and smoke test; run this before pushing |
 | `uv run poe install-hooks` | Run `poe ci` automatically before every `git push` |
 
@@ -79,7 +82,7 @@ src/autonomous_parking/
     training/       training entry points
     evaluation/     metrics and held-out evaluation
     utils/          shared helpers, such as config loading
-configs/            environment.yaml now; one file per algorithm later
+configs/            environment.yaml, shared by ppo.yaml, sac.yaml and ddpg.yaml
 scripts/            runnable checks and tools
 tests/              pytest tests
 results/            models, logs, figures and videos; contents are ignored by Git

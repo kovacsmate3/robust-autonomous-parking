@@ -1,8 +1,9 @@
 # The parking environment
 
 `RobustParkingEnv` (`src/autonomous_parking/environments/parking_env.py`) subclasses
-HighwayEnv's `ParkingEnv`. Today it adds nothing: with no config it is `parking-v0`, and
+HighwayEnv's `ParkingEnv`. With no config it is `parking-v0`, and
 `tests/test_environment.py` checks that both produce the same spaces, config and rollouts.
+Our additions are opt-in config keys.
 
 This page describes what we inherit. The numbers were measured by running the environment
 with HighwayEnv 1.12.1, not copied from its documentation.
@@ -51,8 +52,42 @@ The goal has zero velocity, so `desired_goal[2:4]` is always 0.
 Things to keep in mind:
 
 - **Walls and parked vehicles are not observed.** With `vehicles_count > 0` the agent cannot
-  see what it must avoid. This is why proximity or LiDAR observations are planned.
+  see what it must avoid. The opt-in proximity observation below fixes this.
 - **The bounds are infinite.** Gymnasium's environment checker warns about this.
+
+### Proximity observation (opt-in)
+
+Adding a `proximity` block to the observation config appends LiDAR distances to the
+`observation` entry:
+
+```yaml
+observation:
+  type: KinematicsGoal
+  features: {x: 100, y: 100, vx: 5, vy: 5, cos_h: 1, sin_h: 1}
+  normalize: false
+  proximity:
+    cells: 16          # number of rays
+    maximum_range: 60  # m; a ray that hits nothing within this range reads 1
+```
+
+- `observation` becomes `Box((6 + cells,), float64)`: the six features, then one distance per
+  ray. The distances are bounded to `[0, 1]` in the space; the six features stay unbounded.
+- Each distance is the free space along the ray in metres divided by `maximum_range`. A crash
+  (the car overlapping an obstacle) reads 0.
+- The rays are fixed in the **world frame**, not the car's. Ray `i` points at angle
+  `i * 360 / cells` degrees from `+x` (with `y` downwards on screen, ray `cells / 4` points
+  down) and measures the distance to the nearest obstacle it hits. The car's heading is
+  still in `cos_h`/`sin_h`.
+- Walls and parked vehicles are seen; the goal marker is not. From the start at `(0, 0)`
+  the wall ahead along `+x` reads `34.5 / 60` and the one along `+y` reads `20.5 / 60`.
+- `achieved_goal` and `desired_goal` are unchanged, and so are rewards and success, which
+  HighwayEnv computes from a separate observation. HER still works.
+- **Keep `maximum_range` at 60 m.** HighwayEnv's `LidarObservation`, which computes the
+  distances, skips any obstacle whose centre is beyond the range, even if part of it is
+  closer. The walls are 70 m and 42 m long, so with a 20 m range a car at `(22, 18)` reads 1 on
+  every ray although a wall is 2.5 m away. At 60 m the only effect is that a side wall 56 to
+  60 m away can read 1.
+- HighwayEnv's viewer does not draw the rays.
 
 ## Action
 

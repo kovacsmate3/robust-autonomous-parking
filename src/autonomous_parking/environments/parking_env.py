@@ -4,6 +4,8 @@ from typing import Any
 
 from highway_env.envs.parking_env import ParkingEnv
 
+from autonomous_parking.environments.observations import ProximityGoalObservation
+
 ENV_ID = "RobustParking-v0"
 
 
@@ -40,6 +42,15 @@ class RobustParkingEnv(ParkingEnv):
         # AbstractEnv.__init__ calls reset(), so any attribute that _reset()
         # relies on must be set before this call.
         super().__init__(config=config, render_mode=render_mode)
+
+    def define_spaces(self) -> None:
+        super().define_spaces()
+        observation = self.config["observation"]
+        if "proximity" in observation:
+            if observation["type"] != "KinematicsGoal":
+                raise ValueError("observation.proximity requires observation.type KinematicsGoal")
+            self.observation_type = ProximityGoalObservation(self, **observation)
+            self.observation_space = self.observation_type.space()
 
 
 def expand_feature_scales(config: dict[str, Any]) -> dict[str, Any]:

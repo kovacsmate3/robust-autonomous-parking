@@ -12,9 +12,9 @@ def test_collection_spaces_seed_and_obstacles() -> None:
         first, _ = env.reset(seed=42)
         second, _ = env.reset(seed=42)
         assert first in env.observation_space
-        assert first["proximity"].shape == (16,)
-        assert first["proximity"].dtype == np.float32
-        assert np.any(first["proximity"] < 1)
+        proximity = first["observation"][6:]
+        assert proximity.shape == (16,)
+        assert np.any(proximity < 1)
         for key in first:
             np.testing.assert_array_equal(first[key], second[key])
         observation, *_ = env.step(np.array([0.3, -0.2], dtype=np.float32))
@@ -68,7 +68,8 @@ def test_heading_wraparound_and_collision_precedence() -> None:
         {"controlled_vehicles": 2},
         {"duration": 0},
         {"simulation_frequency": 14},
-        {"collection": {"proximity_cells": 2}},
+        {"collection": {"proximity_cells": 16}},
+        {"observation": {"type": "Kinematics"}},
         {"collection": {"hold_seconds": float("nan")}},
         {"collection_start": [0, 0]},
     ],

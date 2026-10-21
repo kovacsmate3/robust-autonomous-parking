@@ -7,6 +7,8 @@ from highway_env import utils
 from highway_env.envs.parking_env import ParkingEnv
 from highway_env.vehicle.kinematics import Vehicle
 
+from autonomous_parking.environments.observations import ProximityGoalObservation
+
 ENV_ID = "RobustParking-v0"
 START_AREA = np.array([30.0, 17.0])  # half-size [m]; any heading stays clear of the walls
 START_CLEARANCE = 1.0  # m, smallest gap between a random start and any other vehicle
@@ -34,7 +36,7 @@ class RobustParkingEnv(ParkingEnv):
 
     * draw all randomness from ``self.np_random``, so that ``reset(seed=...)``
       reproduces a scenario;
-    * keep the environment free of anything specific to PPO, SAC or DPO.
+    * keep the environment free of anything specific to PPO, SAC or DDPG.
     """
 
     def __init__(
@@ -45,6 +47,38 @@ class RobustParkingEnv(ParkingEnv):
         # AbstractEnv.__init__ calls reset(), so any attribute that _reset()
         # relies on must be set before this call.
         super().__init__(config=config, render_mode=render_mode)
+
+    def define_spaces(self) -> None:
+        super().define_spaces()
+        observation = self.config["observation"]
+        if "proximity" in observation:
+            if observation["type"] != "KinematicsGoal":
+                raise ValueError("observation.proximity requires observation.type KinematicsGoal")
+            self.observation_type = ProximityGoalObservation(self, **observation)
+            self.observation_space = self.observation_type.space()
+
+    def _is_success(self, achieved_goal: np.ndarray, desired_goal: np.ndarray) -> bool:
+        """HighwayEnv's success, narrowed by any ``success_*_tolerance`` that is set."""
+        success = super()._is_success(achieved_goal, desired_goal)
+        position = self.config.get("success_position_tolerance")
+        heading = self.config.get("success_heading_tolerance_degrees")
+        speed = self.config.get("success_speed_tolerance")
+        if not success or (position is None and heading is None and speed is None):
+            return success
+        # HighwayEnv judges success on its fixed PARKING_OBS, not on the configured observation.
+        parking_obs = self.PARKING_OBS["observation"]
+        features, scales = parking_obs["features"], parking_obs["scales"]
+        achieved = dict(zip(features, np.multiply(achieved_goal, scales), strict=True))
+        desired = dict(zip(features, np.multiply(desired_goal, scales), strict=True))
+        position_error = np.hypot(achieved["x"] - desired["x"], achieved["y"] - desired["y"])
+        cross = achieved["sin_h"] * desired["cos_h"] - achieved["cos_h"] * desired["sin_h"]
+        dot = achieved["cos_h"] * desired["cos_h"] + achieved["sin_h"] * desired["sin_h"]
+        heading_error = abs(np.degrees(np.arctan2(cross, dot)))
+        return bool(
+            (position is None or position_error <= position)
+            and (heading is None or heading_error <= heading)
+            and (speed is None or np.hypot(achieved["vx"], achieved["vy"]) <= speed)
+        )
 
     def _create_vehicles(self) -> None:
         # Opt-in keys are read with .get so that the default config stays equal to parking-v0's.

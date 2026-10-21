@@ -1,0 +1,19 @@
+# DDPG settings for `poe train --algo ddpg`. `hyperparameters` are passed to
+# stable_baselines3.DDPG as keyword arguments. The values are the SB3 2.9.0
+# defaults, written out so that runs do not change if those defaults do.
+# Tuning is issue #16. The environment comes from environment.yaml.
+
+total_timesteps: 200000
+policy: MultiInputPolicy
+# DDPG explores only through action noise, which SB3 leaves off by default:
+# Gaussian noise with this standard deviation is added to each action.
+action_noise_std: 0.1
+hyperparameters:
+  learning_rate: 0.001
+  buffer_size: 1000000
+  learning_starts: 100
+  batch_size: 256
+  tau: 0.005
+  gamma: 0.99
+  train_freq: 1
+  gradient_steps: 1

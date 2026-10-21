@@ -3,39 +3,13 @@
 from copy import deepcopy
 from typing import Any
 
-import gymnasium as gym
 import numpy as np
-from highway_env.envs.common.observation import LidarObservation, ObservationType
 
 from autonomous_parking.environments.parking_env import RobustParkingEnv
 
 type Observation = dict[str, np.ndarray]
 
-
-class GoalWithProximity(ObservationType):
-    """Keep goal observations and add normalized, world-aligned obstacle distances."""
-
-    def __init__(self, env: RobustParkingEnv, goal: ObservationType) -> None:
-        super().__init__(env)
-        self.goal = goal
-        settings = env.config["collection"]
-        self.lidar = LidarObservation(
-            env, cells=settings["proximity_cells"], maximum_range=settings["proximity_range"]
-        )
-
-    def space(self) -> gym.spaces.Dict:
-        return gym.spaces.Dict(
-            {
-                **self.goal.space().spaces,
-                "proximity": gym.spaces.Box(0, 1, (self.lidar.cells,), dtype=np.float32),
-            }
-        )
-
-    def observe(self) -> Observation:
-        return {
-            **self.goal.observe(),
-            "proximity": np.clip(self.lidar.observe()[:, 0], 0, 1).astype(np.float32),
-        }
+PROXIMITY = {"cells": 16, "maximum_range": 60}
 
 
 class DemonstrationParkingEnv(RobustParkingEnv):
@@ -49,8 +23,6 @@ class DemonstrationParkingEnv(RobustParkingEnv):
     def default_config(cls) -> dict[str, Any]:
         config = super().default_config()
         config["collection"] = {
-            "proximity_cells": 16,
-            "proximity_range": 50.0,
             "position_tolerance": 0.75,
             "heading_tolerance_degrees": 10.0,
             "speed_tolerance": 0.2,
@@ -71,9 +43,6 @@ class DemonstrationParkingEnv(RobustParkingEnv):
                 raise ValueError(f"collection.{key} must be a positive number")
             if not np.isfinite(value) or value <= 0:
                 raise ValueError(f"collection.{key} must be a positive finite number")
-        cells = settings["proximity_cells"]
-        if not isinstance(cells, int) or not 4 <= cells <= 128:
-            raise ValueError("proximity_cells must be an integer between 4 and 128")
         if settings["heading_tolerance_degrees"] > 180:
             raise ValueError("heading_tolerance_degrees must not exceed 180")
         if config.get("controlled_vehicles", 1) != 1:
@@ -100,8 +69,8 @@ class DemonstrationParkingEnv(RobustParkingEnv):
         parked = config.get("vehicles_count", 0)
         if not isinstance(parked, int) or isinstance(parked, bool) or not 0 <= parked <= 26:
             raise ValueError("vehicles_count must be an integer between 0 and 26")
-        if config.get("observation", {}).get("type", "KinematicsGoal") != "KinematicsGoal":
-            raise ValueError("collection requires KinematicsGoal observations")
+        observation = config.get("observation", self.default_config()["observation"])
+        config["observation"] = {"proximity": dict(PROXIMITY), **observation}
         if config.get("action", {}).get("type", "ContinuousAction") != "ContinuousAction":
             raise ValueError("collection requires ContinuousAction")
         config["collection"] = settings
@@ -111,11 +80,6 @@ class DemonstrationParkingEnv(RobustParkingEnv):
         if self.action_space.shape != (2,):
             self.close()
             raise ValueError("collection requires acceleration and steering actions")
-
-    def define_spaces(self) -> None:
-        super().define_spaces()
-        self.observation_type = GoalWithProximity(self, self.observation_type)
-        self.observation_space = self.observation_type.space()
 
     def _reset(self) -> None:
         self.parked_seconds = 0.0

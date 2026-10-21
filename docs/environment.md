@@ -15,15 +15,51 @@ heading of 0 points along `+x`, and a positive heading turns clockwise on screen
 - **Parking lot:** 28 spots in two rows of 14. Each spot is 4 m wide and 8 m long. The rows
   span `x` from -28 to 28, at `y` from 10 to 18 and from -18 to -10.
 - **Walls:** a 70 m by 42 m rectangle around the lot, at `x = ±35` and `y = ±21`.
-- **Car:** 5 m long and 2 m wide. It always starts at `(0, 0)` with speed 0 and a heading
-  drawn uniformly from the full circle.
+- **Car:** 5 m long and 2 m wide. It starts at `(0, 0)` (or a random position with
+  `random_start`) with speed 0 and a heading drawn uniformly from the full circle.
 - **Goal:** the centre of one spot, drawn at random. `x` is one of -26, -22, ..., 26 and `y`
   is 14 or -14. The goal heading points at the nearer wall (+90 degrees in the `y = 14` row,
   -90 degrees in the `y = -14` row), so the car has to drive in nose first.
 - **Parked vehicles:** `vehicles_count` other spots, drawn at random, each hold a stationary
   vehicle. The default is 0.
 
-Only the start heading, the goal spot and the parked spots are random.
+Only the start heading, the goal spot and the parked spots are random. The opt-in keys under
+[Randomization](#randomization) add more.
+
+## Randomization
+
+Two config keys, both off by default, so `RobustParkingEnv()` is still `parking-v0`. They are
+read with `config.get`, so they do not appear in `env.config` unless set.
+
+| Key | Default | When set |
+| --- | --- | --- |
+| `random_start` | `false` | The car starts at a uniformly drawn position with `\|x\| <= 30`, `\|y\| <= 17`, instead of `(0, 0)`. Positions where it would overlap a parked vehicle, or lie within 5 m of the goal centre, are redrawn. The heading is drawn as before. |
+| `vehicles_count_range` | `null` | `[low, high]`: each episode draws the number of parked vehicles uniformly from `low` to `high`, both included. It overrides `vehicles_count`. At most 26 spots are free. |
+
+The start area keeps the whole car inside the walls for any heading. It includes the aisle and
+the empty spots. A start can touch a parked vehicle without overlapping it.
+
+```python
+env = RobustParkingEnv({"random_start": True, "vehicles_count_range": [0, 10]})
+```
+
+All draws come from `env.np_random`, so a seed still fixes the whole scenario: start pose, goal
+and parked vehicles.
+
+### Train and test seeds
+
+`autonomous_parking.environments.seeds` defines two disjoint ranges:
+
+| Name | Seeds | Use |
+| --- | --- | --- |
+| `TRAIN_SEEDS` | 0 to 999 999 | seeds for training resets |
+| `TEST_SEEDS` | 1 000 000 to 1 009 999 | held-out evaluation, one seed per episode |
+
+Evaluation resets every episode with its own seed from `TEST_SEEDS`, so each test scenario is
+fixed and the same for every algorithm. Training seeds its environments from `TRAIN_SEEDS`.
+Unseeded resets continue the stream of the last seed, so an exact repeat of a test scenario
+during training would be a coincidence of continuous start poses, which practically never
+happens. Seeding every training reset from `TRAIN_SEEDS` rules it out completely.
 
 ## Observation
 

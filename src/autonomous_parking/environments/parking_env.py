@@ -2,9 +2,13 @@
 
 from typing import Any
 
+import numpy as np
+from highway_env import utils
 from highway_env.envs.parking_env import ParkingEnv
+from highway_env.vehicle.kinematics import Vehicle
 
 ENV_ID = "RobustParking-v0"
+START_AREA = np.array([30.0, 17.0])  # half-size [m]; any heading stays clear of the walls
 
 
 class RobustParkingEnv(ParkingEnv):
@@ -40,6 +44,39 @@ class RobustParkingEnv(ParkingEnv):
         # AbstractEnv.__init__ calls reset(), so any attribute that _reset()
         # relies on must be set before this call.
         super().__init__(config=config, render_mode=render_mode)
+
+    def _create_vehicles(self) -> None:
+        # Opt-in keys are read with .get so that the default config stays equal to parking-v0's.
+        count_range = self.config.get("vehicles_count_range")
+        if count_range is None:
+            super()._create_vehicles()
+        else:
+            # The parent reads vehicles_count, so set it to this episode's draw for the call.
+            count = self.config["vehicles_count"]
+            low, high = count_range
+            self.config["vehicles_count"] = int(self.np_random.integers(low, high + 1))
+            try:
+                super()._create_vehicles()
+            finally:
+                self.config["vehicles_count"] = count
+        if self.config.get("random_start", False):
+            for vehicle in self.controlled_vehicles:
+                self._place_at_random_start(vehicle)
+
+    def _place_at_random_start(self, vehicle: Vehicle) -> None:
+        """Move the car to a random position in the lot, clear of other vehicles and its goal."""
+        others = [other for other in self.road.vehicles if other is not vehicle]
+        while True:
+            vehicle.position = self.np_random.uniform(-START_AREA, START_AREA)
+            near_goal = np.linalg.norm(vehicle.position - vehicle.goal.position) < vehicle.LENGTH
+            if not near_goal and not any(overlaps(vehicle, other) for other in others):
+                break
+        vehicle.on_state_update()
+
+
+def overlaps(first: Vehicle, second: Vehicle) -> bool:
+    still = np.zeros(2)
+    return utils.are_polygons_intersecting(first.polygon(), second.polygon(), still, still)[0]
 
 
 def expand_feature_scales(config: dict[str, Any]) -> dict[str, Any]:

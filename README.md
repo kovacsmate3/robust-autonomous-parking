@@ -3,9 +3,10 @@
 ## Project goal
 
 We train an agent to park a car in simulation with deep reinforcement learning and compare at
-least three algorithms: **PPO, SAC and DPO**. The project studies reward shaping, curriculum
+least three algorithms: **PPO, SAC and DDPG**. The project studies reward shaping, curriculum
 learning, environment randomization, generalization to unseen parking situations and
-robustness to sensor noise.
+robustness to sensor noise. The proposal below says "DPO"; the team settled on DDPG
+([#16](https://github.com/adorjannm/EIENAP9-project/issues/16)).
 
 Agents will be evaluated on parking success rate, collision rate, final position and
 orientation accuracy, trajectory efficiency and robustness to sensor noise.
@@ -20,7 +21,7 @@ Original proposal:
 ## Current status
 
 The M1 simulation foundation is implemented. A human-demonstration and behavioral-cloning
-workflow is now available; PPO, SAC and DPO training is still planned.
+workflow is now available; PPO, SAC and DDPG training is still planned.
 
 What exists:
 
@@ -75,7 +76,7 @@ GitHub Actions runs lint and tests on Linux for every pull request and push to `
 ```text
 src/autonomous_parking/
     environments/   RobustParkingEnv; the only place that knows about the simulator
-    agents/         PPO, SAC and DPO; nothing here may leak into the environment
+    agents/         PPO, SAC and DDPG; nothing here may leak into the environment
     training/       training entry points
     evaluation/     metrics and held-out evaluation
     utils/          shared helpers, such as config loading
@@ -128,17 +129,20 @@ observation, info = env.reset(seed=42)  # the same seed gives the same scenario
 
 ## Next milestones
 
-1. Finalize observation/action spaces ([#9](https://github.com/adorjannm/EIENAP9-project/issues/9)).
-2. Define success/failure conditions ([#10](https://github.com/adorjannm/EIENAP9-project/issues/10)).
-3. Implement baseline reward ([#11](https://github.com/adorjannm/EIENAP9-project/issues/11)).
-4. Implement reward variants ([#12](https://github.com/adorjannm/EIENAP9-project/issues/12)).
-5. Add environment randomization ([#13](https://github.com/adorjannm/EIENAP9-project/issues/13)).
-6. Train baseline PPO ([#14](https://github.com/adorjannm/EIENAP9-project/issues/14)).
-7. Train SAC ([#15](https://github.com/adorjannm/EIENAP9-project/issues/15)).
-8. Integrate DPO ([#16](https://github.com/adorjannm/EIENAP9-project/issues/16)).
+Train on the unchanged baseline environment first, then make the task harder.
+
+1. Add the shared training and evaluation pipeline ([#29](https://github.com/adorjannm/EIENAP9-project/issues/29)).
+2. Train baseline PPO ([#14](https://github.com/adorjannm/EIENAP9-project/issues/14)).
+3. Train SAC ([#15](https://github.com/adorjannm/EIENAP9-project/issues/15)).
+4. Train DDPG ([#16](https://github.com/adorjannm/EIENAP9-project/issues/16)).
+5. Define success/failure conditions ([#10](https://github.com/adorjannm/EIENAP9-project/issues/10)).
+6. Add environment randomization ([#13](https://github.com/adorjannm/EIENAP9-project/issues/13)).
+7. Add obstacle observations ([#9](https://github.com/adorjannm/EIENAP9-project/issues/9)).
+8. Implement reward variants ([#12](https://github.com/adorjannm/EIENAP9-project/issues/12)).
 9. Add curriculum learning ([#17](https://github.com/adorjannm/EIENAP9-project/issues/17)).
 10. Add held-out generalization evaluation ([#18](https://github.com/adorjannm/EIENAP9-project/issues/18)).
 11. Add sensor-noise robustness experiments ([#19](https://github.com/adorjannm/EIENAP9-project/issues/19)).
+12. Compare the algorithms and produce the final results ([#30](https://github.com/adorjannm/EIENAP9-project/issues/30)).
 
 ## Contributing
 

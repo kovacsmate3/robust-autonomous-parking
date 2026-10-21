@@ -1,1 +1,1 @@
-"""RL algorithms (PPO, SAC, DPO), kept separate from the environment."""
+"""RL algorithms (PPO, SAC, DDPG), kept separate from the environment."""

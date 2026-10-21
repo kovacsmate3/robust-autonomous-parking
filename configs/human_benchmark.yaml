@@ -2,8 +2,6 @@
 schema_version: 1
 base_environment: environment.yaml
 collection:
-  proximity_cells: 16
-  proximity_range: 50.0
   position_tolerance: 0.75
   heading_tolerance_degrees: 10.0
   speed_tolerance: 0.2

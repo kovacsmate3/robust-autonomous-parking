@@ -8,9 +8,12 @@ import numpy as np
 import pygame
 import pytest
 from gymnasium.utils.env_checker import check_env
+from highway_env.vehicle.kinematics import Vehicle
 from stable_baselines3.common import env_checker as sb3_env_checker
 
 from autonomous_parking.environments import ENV_ID, RobustParkingEnv
+from autonomous_parking.environments.parking_env import START_AREA, START_CLEARANCE, overlaps
+from autonomous_parking.environments.seeds import TEST_SEEDS, TRAIN_SEEDS
 from autonomous_parking.utils.config import load_config
 
 CONFIG_PATH = Path(__file__).resolve().parents[1] / "configs" / "environment.yaml"
@@ -177,6 +180,86 @@ def test_parked_vehicles_come_from_config() -> None:
         assert observation in environment.observation_space
     finally:
         environment.close()
+
+
+def scenario(environment: RobustParkingEnv) -> list[tuple[float, ...]]:
+    """Pose of every vehicle and of the goal."""
+    goal = environment.controlled_vehicles[0].goal
+    objects = [*environment.road.vehicles, goal]
+    return [(*o.position, o.heading) for o in objects]
+
+
+def test_randomized_scenario_is_reproducible_from_seed() -> None:
+    config = {"random_start": True, "vehicles_count_range": [0, 20]}
+    first, second = RobustParkingEnv(config), RobustParkingEnv(config)
+    try:
+        first.reset(seed=7)
+        expected = scenario(first)
+        second.reset(seed=7)
+        assert scenario(second) == expected
+        first.reset(seed=8)
+        assert scenario(first) != expected
+        first.reset(seed=7)
+        assert scenario(first) == expected
+    finally:
+        first.close()
+        second.close()
+
+
+def gap(first: Vehicle, second: Vehicle) -> float:
+    """Shortest distance between the outlines of two vehicles that do not overlap."""
+
+    def to_outline(point: np.ndarray, outline: np.ndarray) -> float:
+        starts, edges = outline[:-1], np.diff(outline, axis=0)
+        t = np.clip(np.sum((point - starts) * edges, axis=1) / np.sum(edges**2, axis=1), 0, 1)
+        return float(np.min(np.linalg.norm(starts + t[:, None] * edges - point, axis=1)))
+
+    a, b = first.polygon(), second.polygon()
+    return min(*(to_outline(p, b) for p in a[:-1]), *(to_outline(p, a) for p in b[:-1]))
+
+
+def test_random_start_is_in_the_lot_and_clear_of_parked_vehicles() -> None:
+    environment = RobustParkingEnv({"random_start": True, "vehicles_count": 26})
+    try:
+        for seed in range(50):
+            environment.reset(seed=seed)
+            car, *parked = environment.road.vehicles
+            assert len(parked) == 26
+            assert np.all(np.abs(car.position) <= START_AREA)
+            assert not any(overlaps(car, other) for other in parked)
+            assert min(gap(car, other) for other in parked) >= START_CLEARANCE - 1e-9
+            *_, info = environment.step(np.zeros(2, dtype=np.float32))  # standing still
+            assert not info["crashed"]
+    finally:
+        environment.close()
+
+
+def test_random_start_moves_the_car_away_from_the_origin() -> None:
+    environment = RobustParkingEnv({"random_start": True})
+    try:
+        starts = {tuple(environment.reset(seed=seed)[0]["observation"][:2]) for seed in range(10)}
+        assert len(starts) == 10
+    finally:
+        environment.close()
+
+
+def test_parked_vehicle_count_is_drawn_from_the_range() -> None:
+    environment = RobustParkingEnv({"vehicles_count_range": [2, 5]})
+    try:
+        counts = set()
+        for seed in range(40):
+            environment.reset(seed=seed)
+            counts.add(len(environment.road.vehicles) - 1)
+        assert counts == {2, 3, 4, 5}
+        assert environment.config["vehicles_count"] == 0
+    finally:
+        environment.close()
+
+
+def test_train_and_test_seeds_are_disjoint() -> None:
+    assert len(TRAIN_SEEDS) > 0
+    assert len(TEST_SEEDS) > 0
+    assert TRAIN_SEEDS.stop <= TEST_SEEDS.start or TEST_SEEDS.stop <= TRAIN_SEEDS.start
 
 
 def test_yaml_config_builds_a_working_env() -> None:

@@ -7,9 +7,9 @@ How the three of us work in this repository.
 1. **Start from an issue.** Every change belongs to a GitHub issue. Create one if it does not
    exist, and put it in the right milestone.
 2. **Branch from `main`.** Name the branch `feature/<short-name>`, for example
-   `feature/baseline-reward`.
+   `feature/success-check`.
 3. **Reference the issue in every commit.** End the subject line with the issue number:
-   `Add baseline reward (#11)`.
+   `Add stricter success check (#10)`.
 4. **Check before pushing.** Run `uv run poe ci`, or run `uv run poe install-hooks` once and
    git runs it before every push.
 5. **Open a pull request into `main`.** List `Closes #N` in the description for every issue
@@ -49,7 +49,7 @@ Never push directly to `main`.
 
 ## Code rules
 
-- The environment must not contain anything specific to PPO, SAC or DPO.
+- The environment must not contain anything specific to PPO, SAC or DDPG.
 - All randomness in the environment goes through `self.np_random`, so that
   `env.reset(seed=...)` reproduces a scenario.
 - Environment settings go in `configs/environment.yaml`; algorithm settings go in their own

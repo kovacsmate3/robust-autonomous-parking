@@ -1,7 +1,7 @@
 [project]
 name = "robust-autonomous-parking"
 version = "0.1.0"
-description = "Robust autonomous parking with deep reinforcement learning: PPO, SAC and DPO compared in HighwayEnv"
+description = "Robust autonomous parking with deep reinforcement learning: PPO, SAC and DDPG compared in HighwayEnv"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
@@ -63,5 +63,7 @@ collect = { cmd = "python scripts/collect_demonstrations.py", help = "Record hum
 analyze = { cmd = "python scripts/analyze_demonstrations.py", help = "Replay, export and report demonstrations" }
 train-bc = { cmd = "python scripts/train_bc.py", help = "Train a behavioral-cloning policy" }
 evaluate-bc = { cmd = "python scripts/evaluate_bc.py", help = "Evaluate BC on held-out scenarios" }
+train = { cmd = "python -m autonomous_parking.training.train", help = "Train PPO, SAC or DDPG: --algo ppo --seed 0" }
+evaluate = { cmd = "python -m autonomous_parking.evaluation.evaluate", help = "Evaluate a trained run: --run results/models/ppo-seed0" }
 ci = { sequence = ["lint", "test", "check-env"], help = "Everything CI runs: lint, test, check-env" }
 install-hooks = { cmd = "git config core.hooksPath .githooks", help = "Run `poe ci` automatically before every git push" }

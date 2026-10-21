@@ -1,8 +1,10 @@
 # Environment settings for RobustParkingEnv. The keys are HighwayEnv ParkingEnv
 # config keys. Algorithm settings do not belong in this file.
 #
-# The values currently equal HighwayEnv's parking-v0 defaults. They are written
-# out so that experiments do not change if the upstream defaults do.
+# The values equal HighwayEnv's parking-v0 defaults, with one deliberate
+# exception: collision_reward is -500 instead of -5 (see the comment there).
+# They are written out so that experiments do not change if the upstream
+# defaults do.
 # See docs/environment.md for what each setting means.
 
 observation:
@@ -24,7 +26,9 @@ action:
 # Goal term of the reward: -(reward_weights . |achieved_goal - desired_goal|) ** 0.5
 reward_weights: [1, 0.3, 0, 0, 0.02, 0.02]
 success_goal_reward: 0.12  # success when the goal term is above -0.12
-collision_reward: -5  # added to the reward while the car is crashed
+# Added to the reward on a crash. parking-v0 uses -5, which is cheaper than a
+# timeout; -500 is below the worst 500-step timeout return (about -440).
+collision_reward: -500
 
 # Optional stricter success, on top of success_goal_reward; null leaves a check off.
 # Values are to be chosen after the first training runs (#14).

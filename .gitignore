@@ -34,6 +34,7 @@ dist/
 .ruff_cache/
 .coverage
 htmlcov/
+.testagent/
 
 # Experiment outputs: keep the results/ folders, ignore what they contain
 results/*

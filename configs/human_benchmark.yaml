@@ -1,0 +1,20 @@
+# Shared training collection. Use --seed-offset 10000 for held-out human/agent comparisons.
+schema_version: 1
+base_environment: environment.yaml
+collection:
+  proximity_cells: 16
+  proximity_range: 50.0
+  position_tolerance: 0.75
+  heading_tolerance_degrees: 10.0
+  speed_tolerance: 0.2
+  hold_seconds: 1.0
+scenarios:
+  - {id: easy-42, level: easy, seed: 42, parked: 0}
+  - {id: easy-43, level: easy, seed: 43, parked: 0}
+  - {id: easy-44, level: easy, seed: 44, parked: 0}
+  - {id: medium-42, level: medium, seed: 42, parked: 5}
+  - {id: medium-43, level: medium, seed: 43, parked: 5}
+  - {id: medium-44, level: medium, seed: 44, parked: 5}
+  - {id: hard-42, level: hard, seed: 42, parked: 10}
+  - {id: hard-43, level: hard, seed: 43, parked: 10}
+  - {id: hard-44, level: hard, seed: 44, parked: 10}

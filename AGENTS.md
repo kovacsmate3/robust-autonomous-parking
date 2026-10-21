@@ -3,8 +3,8 @@
 ## Project
 
 Week-long course project: a deep RL agent that parks a car in HighwayEnv's parking simulator.
-Compare PPO, SAC and DPO; study reward shaping, curriculum learning and environment
-randomization; evaluate success rate, collision rate, final position/heading error, trajectory
+Compare PPO, SAC and DDPG (the proposal's "DPO", issue #16); study reward shaping, curriculum
+learning and environment randomization; evaluate success rate, collision rate, final position/heading error, trajectory
 efficiency and robustness to sensor noise. Milestones and issue numbers are in `README.md` and
 `docs/plan.md`.
 
@@ -52,7 +52,7 @@ versions between runs that will be compared.
   out explicitly). `observation.features` is a `{feature: scale}` mapping that
   `expand_feature_scales` turns into HighwayEnv's parallel `features`/`scales` lists. Algorithm
   hyperparameters go in their own files under `configs/`, so all algorithms share one environment.
-- `agents/{ppo,sac,dpo}` are empty packages waiting for M3/M4 code.
+- `agents/{ppo,sac,ddpg}` are empty packages waiting for M3/M4 code.
   Nothing algorithm-specific may go into the environment.
 - `training/train.py` and `evaluation/evaluate.py` are the shared pipeline every algorithm runs
   through: SB3 model + `Monitor`, `run.yaml` with seed, commit and both configs, deterministic
@@ -72,8 +72,6 @@ versions between runs that will be compared.
   `collision_reward` while crashed. That collision term is outside `compute_reward`, which
   matters for HER. Success ignores speed and is loose (issue #10).
 - Parked vehicles come from `vehicles_count`, not `parking-parked-v0` (which takes no config).
-- "DPO" is not defined by the reference paper. Confirm with the user which algorithm is meant
-  before implementing it (issue #16).
 
 ## Environment gotchas
 
@@ -84,6 +82,6 @@ versions between runs that will be compared.
 ## Git workflow (CONTRIBUTING.md)
 
 Every change starts from a GitHub issue and goes on a `feature/<short-name>` branch from `main`.
-Commit subjects end with the issue number, e.g. `Add baseline reward (#11)`. PRs go into `main`
+Commit subjects end with the issue number, e.g. `Add stricter success check (#10)`. PRs go into `main`
 with `Closes #N`, need a teammate's review, and are merged with a merge commit, not squashed.
 Never push directly to `main`.

@@ -31,6 +31,9 @@ success_goal_reward: 0.12  # success when the goal term is above -0.12
 # Added to the reward on a crash. parking-v0 uses -5, which is cheaper than a
 # timeout; -500 is below the worst 500-step timeout return (about -440).
 collision_reward: -500
+# true: compute_reward also adds collision_reward when info["crashed"], so it matches the step
+# reward and HER relabelling keeps the penalty. The step reward is the same either way.
+collision_in_compute_reward: true
 
 # Optional stricter success, on top of success_goal_reward; null leaves a check off.
 # Values are to be chosen after the first training runs (#14).

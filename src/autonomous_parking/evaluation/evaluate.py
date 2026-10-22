@@ -61,9 +61,10 @@ def run_episode(env: RobustParkingEnv, model: BaseAlgorithm, seed: int) -> dict[
 def evaluate(run_dir: Path, seeds: list[int], output: Path | None = None) -> dict[str, Any]:
     """Run the saved model once per seed, write the CSVs and return the summary."""
     run = load_config(run_dir / RUN_FILE)
-    model = ALGORITHMS[run["algorithm"]].load(run_dir / MODEL_FILE, device="cpu")
     env = RobustParkingEnv(run["environment"])
     try:
+        # A model trained with HerReplayBuffer can only be rebuilt with an environment.
+        model = ALGORITHMS[run["algorithm"]].load(run_dir / MODEL_FILE, env=env, device="cpu")
         episodes = pd.DataFrame([run_episode(env, model, seed) for seed in seeds])
     finally:
         env.close()

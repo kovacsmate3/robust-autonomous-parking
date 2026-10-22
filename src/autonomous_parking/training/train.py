@@ -12,7 +12,7 @@ from typing import Any
 
 import numpy as np
 import yaml
-from stable_baselines3 import DDPG, PPO, SAC
+from stable_baselines3 import DDPG, PPO, SAC, HerReplayBuffer
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.noise import NormalActionNoise
 
@@ -78,6 +78,10 @@ def train(
         kwargs["action_noise"] = NormalActionNoise(
             np.zeros(size), np.full(size, float(settings["action_noise_std"]))
         )
+    if "her" in settings:
+        # copy_info_dict hands info["crashed"] to compute_reward when goals are relabelled.
+        kwargs["replay_buffer_class"] = HerReplayBuffer
+        kwargs["replay_buffer_kwargs"] = {"copy_info_dict": True, **settings["her"]}
     model = ALGORITHMS[algo](
         settings["policy"],
         env,

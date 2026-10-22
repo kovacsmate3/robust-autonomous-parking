@@ -1,0 +1,17 @@
+# Plain SAC, without HER, for comparison with sac.yaml:
+# `poe train --algo sac --algo-config configs/sac_plain.yaml --name sac-plain-seed0`.
+# Identical to sac.yaml except for the missing `her` block; learning_starts stays at 500 so
+# that HER is the only difference.
+
+total_timesteps: 200000
+policy: MultiInputPolicy
+hyperparameters:
+  learning_rate: 0.0003
+  buffer_size: 1000000
+  learning_starts: 500
+  batch_size: 256
+  tau: 0.005
+  gamma: 0.99
+  train_freq: 1
+  gradient_steps: 1
+  ent_coef: auto

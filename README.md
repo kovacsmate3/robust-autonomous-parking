@@ -31,6 +31,7 @@ What exists:
 - A headless smoke test and an interactive 2D viewer.
 - Tests for the Gymnasium API, the spaces and seeded reproducibility.
 - [docs/environment.md](docs/environment.md), which describes how the simulator behaves.
+- [docs/results.md](docs/results.md), which records the evaluation results of trained runs.
 - A recording game with shared easy/medium/hard scenarios, replay verification, human baseline
   CSV/PNG reports and a trainable BC policy. See [docs/human-demonstrations.md](docs/human-demonstrations.md).
 

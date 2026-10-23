@@ -52,8 +52,7 @@ versions between runs that will be compared.
   out explicitly). `observation.features` is a `{feature: scale}` mapping that
   `expand_feature_scales` turns into HighwayEnv's parallel `features`/`scales` lists. Algorithm
   hyperparameters go in their own files under `configs/`, so all algorithms share one environment.
-- `agents/{ppo,sac,ddpg}` are empty packages waiting for M3/M4 code.
-  Nothing algorithm-specific may go into the environment.
+- Nothing algorithm-specific may go into the environment; it belongs under `agents/`.
 - `training/train.py` and `evaluation/evaluate.py` are the shared pipeline every algorithm runs
   through: SB3 model + `Monitor`, `run.yaml` with seed, commit and both configs, deterministic
   evaluation on fixed seeds into `<run>/evaluation/{episodes,summary}.csv`.

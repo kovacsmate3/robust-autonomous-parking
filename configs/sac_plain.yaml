@@ -2,7 +2,7 @@
 # `poe train --algo sac --algo-config configs/sac_plain.yaml --name sac-plain-seed0`.
 # Identical to sac.yaml except for the missing `her` block, so that HER is the only difference.
 
-total_timesteps: 200000
+total_timesteps: 50000  # HighwayEnv's example budget; SAC+HER levels off by about 40k (#15)
 policy: MultiInputPolicy
 hyperparameters:
   learning_rate: 0.001

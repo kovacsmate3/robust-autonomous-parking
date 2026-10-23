@@ -3,7 +3,7 @@
 # parking example (scripts/parking_her.ipynb); SB3's defaults learned to crash instead
 # of park (#15). The environment comes from environment.yaml.
 
-total_timesteps: 200000
+total_timesteps: 50000  # HighwayEnv's example budget; SAC+HER levels off by about 40k (#15)
 policy: MultiInputPolicy
 # Hindsight Experience Replay (HerReplayBuffer): these keys go to the buffer.
 # sac_plain.yaml is the same without HER.

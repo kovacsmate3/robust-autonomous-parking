@@ -10,8 +10,8 @@ Unchanged `configs/environment.yaml` and `configs/ppo.yaml` (SB3 default hyperpa
 `MultiInputPolicy`), 200 000 steps, one environment, commit `629b479`. Each run took about
 25 minutes on CPU, with three runs in parallel.
 
-These runs used `collision_reward: -500`, which #15 lowered to -5 (see below), so they are not
-comparable with the SAC results until PPO is rerun.
+These runs used `collision_reward: -500`, which #15 lowered to -5 (see below). The rerun at
+-5 is at the end of this section.
 
 ```bash
 uv run poe train --algo ppo --seed 0   # and --seed 1, --seed 2
@@ -38,6 +38,22 @@ side-on. Over about 2 000 training episodes there was a single success (seed 2).
 - The success check (#10) cannot be judged from these runs, since no policy succeeds.
 - A 50 000-step pilot already showed the same trend: 14% collisions and 0% success on the
   test seeds.
+
+### Rerun with `collision_reward: -5` (#15)
+
+Same `configs/ppo.yaml`, 200 000 steps, commit `f367e70`.
+
+| Seed | Success | Collision | Timeout | Position error (m) | Heading error (°) | Path length (m) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | 2% | 98% | 0% | 24.5 | 97.2 | 19.7 |
+| 1 | 1% | 99% | 0% | 24.2 | 95.4 | 19.1 |
+| 2 | 1% | 99% | 0% | 24.3 | 100.0 | 19.2 |
+| **Mean ± std** | **1.3 ± 0.6%** | **98.7 ± 0.6%** | **0%** | **24.4 ± 0.2** | **97.5 ± 2.3** | **19.3** |
+
+**With the cheap crash, PPO learns to crash quickly instead.** From the first 50k steps on,
+nearly every training episode ends in a crash after about 15 steps (3 s), and success stays
+between 0% and 2%. SAC with SB3's default hyperparameters did the same at -5 (see below), so
+PPO's default hyperparameters are the next thing to tune.
 
 ## SAC and SAC+HER (#15)
 

@@ -69,8 +69,9 @@ versions between runs that will be compared.
 - Action: `Box(-1, 1, (2,))` = [acceleration ±5 m/s², steering ±45°]. Policy runs at 5 Hz,
   physics at 15 Hz.
 - Reward: `-(w · |achieved - desired|) ** 0.5` with `w = [1, 0.3, 0, 0, 0.02, 0.02]`, plus
-  `collision_reward` while crashed. That collision term is outside `compute_reward`, which
-  matters for HER. Success ignores speed and is loose (issue #10).
+  `collision_reward` (-5) while crashed. `compute_reward` includes that term only with
+  `collision_in_compute_reward` (on in `environment.yaml`), which HER needs. Success ignores
+  speed and is loose (issue #10).
 - Parked vehicles come from `vehicles_count`, not `parking-parked-v0` (which takes no config).
 
 ## Environment gotchas

@@ -22,12 +22,15 @@ export THREADS=${THREADS:-$(( CORES / JOBS > 0 ? CORES / JOBS : 1 ))}
 # uv run would otherwise reinstall the locked CPU-only torch over the CUDA build.
 export UV_NO_SYNC=1
 
-uv sync --frozen
 if [[ ${1:-} == --gpu ]]; then
-  # The CUDA 12.6 build still supports older GPUs such as the GTX 1050 Ti (sm_61).
-  version=$(uv run python -c "import torch; print(torch.__version__.split('+')[0])")
-  uv pip install --reinstall-package torch "torch==$version" \
-    --index-url https://download.pytorch.org/whl/cu126
+  # Leave torch and its CUDA libraries alone, so reruns don't swap the CPU build back in.
+  uv sync --frozen --inexact --no-install-package torch
+  if ! uv run python -c "import torch; assert torch.version.cuda" 2>/dev/null; then
+    # The CUDA 12.6 build of the locked version still supports older GPUs such as the 1050 Ti.
+    version=$(uv export --frozen --no-hashes | sed -n "s/^torch==\([0-9.]*\)+cpu.*/\1/p")
+    uv pip install --reinstall-package torch "torch==$version" \
+      --index-url https://download.pytorch.org/whl/cu126
+  fi
   # get_arch_list() lacks sm_61, but its sm_60 kernels run on sm_61, so test with a real kernel.
   uv run python -c "
 import torch
@@ -36,6 +39,8 @@ x = torch.ones(64, 64, device='cuda')
 torch.nn.functional.relu(x @ x).sum().item()
 print('Training SAC and DDPG on', torch.cuda.get_device_name(), torch.cuda.get_arch_list())
 "
+else
+  uv sync --frozen
 fi
 
 # run name, algorithm, algorithm config

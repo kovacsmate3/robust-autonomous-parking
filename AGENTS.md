@@ -29,7 +29,7 @@ uv run poe test                          # pytest only
 uv run pytest tests/test_environment.py::test_same_seed_reproduces_rollout   # single test
 uv run poe lint / uv run poe format      # ruff check+format (line length 100)
 uv run poe check-env                     # headless random-action episodes
-uv run poe sim [--demo] [--parked 10]    # interactive pygame viewer
+uv run poe sim [--demo] [--parked 10] [--trees 5]   # interactive pygame viewer
 uv run poe train --algo ppo --seed 0     # ppo|sac|ddpg -> results/models/ppo-seed0, results/logs
 uv run poe evaluate --run results/models/ppo-seed0   # CSVs in <run>/evaluation
 uv run poe watch --run results/models/ppo-seed0 [--gif]  # play it in a window, or GIFs in results/videos
@@ -64,8 +64,8 @@ versions between runs that will be compared.
 ## Simulator facts that matter (details in `docs/environment.md`)
 
 - Observation: goal-conditioned `Dict` (`observation`, `achieved_goal`, `desired_goal`), each 6
-  features `[x, y, vx, vy, cos_h, sin_h]` scaled by `[100, 100, 5, 5, 1, 1]`. Walls and parked
-  cars are **not** observed unless the opt-in `observation.proximity` is set (#9). Bounds are infinite.
+  features `[x, y, vx, vy, cos_h, sin_h]` scaled by `[100, 100, 5, 5, 1, 1]`. Walls, parked
+  cars and trees are **not** observed unless the opt-in `observation.proximity` is set (#9). Bounds are infinite.
 - Action: `Box(-1, 1, (2,))` = [acceleration ±5 m/s², steering ±45°]. Policy runs at 5 Hz,
   physics at 15 Hz.
 - Reward: `-(w · |achieved - desired|) ** 0.5` with `w = [1, 0.3, 0, 0, 0.02, 0.02]`, plus
@@ -73,6 +73,7 @@ versions between runs that will be compared.
   `collision_in_compute_reward` (on in `environment.yaml`), which HER needs. Success ignores
   speed and is loose (issue #10).
 - Parked vehicles come from `vehicles_count`, not `parking-parked-v0` (which takes no config).
+  Trees (2 m static `Obstacle`s, kept out of the goal's approach) come from the opt-in `trees_count`.
 
 ## Environment gotchas
 

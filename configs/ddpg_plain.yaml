@@ -1,0 +1,18 @@
+# Plain DDPG, without HER, for comparison with ddpg.yaml:
+# `poe train --algo ddpg --algo-config configs/ddpg_plain.yaml --name ddpg-plain-seed0`.
+# Identical to ddpg.yaml except for the missing `her` block, so that HER is the only difference.
+
+total_timesteps: 50000
+policy: MultiInputPolicy
+action_noise_std: 0.1
+hyperparameters:
+  learning_rate: 0.001
+  buffer_size: 1000000
+  learning_starts: 500
+  batch_size: 1024
+  tau: 0.05
+  gamma: 0.95
+  train_freq: 1
+  gradient_steps: 1
+  policy_kwargs:
+    net_arch: [512, 512, 512]

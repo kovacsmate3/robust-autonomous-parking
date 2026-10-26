@@ -4,6 +4,11 @@ Every run uses the shared pipeline (`poe train`, `poe evaluate`). Evaluation is 
 on the 100 fixed `TEST_SEEDS`. Model files and logs are kept under `results/`, which git
 ignores, so the numbers are recorded here.
 
+The trained SAC and DDPG models are attached to the
+[`models-sac-ddpg` release](https://github.com/adorjannm/EIENAP9-project/releases/tag/models-sac-ddpg).
+Unzip them in the repository root to get `results/models/<run>/`, then `poe evaluate` or
+`poe watch` them.
+
 ## Baseline PPO (#14)
 
 Unchanged `configs/environment.yaml` and `configs/ppo.yaml` (SB3 default hyperparameters,
@@ -104,3 +109,38 @@ moving at all. A sweep with the example's hyperparameters gave 97% training succ
 last 10k steps at -5, 21% at -20, 5% at -50 and 0% at -100. These runs were stopped for lack of
 memory just before 50k steps, so they have no test-seed evaluation. The team therefore set
 `collision_reward` back to -5, the `parking-v0` default.
+
+## DDPG and DDPG+HER (#16)
+
+`configs/ddpg.yaml` (DDPG with `HerReplayBuffer`) and `configs/ddpg_plain.yaml` (the same without
+HER). Both use SAC's hyperparameters from `configs/sac.yaml` wherever DDPG has the same setting.
+SAC's entropy bonus is replaced by Gaussian action noise with standard deviation 0.1. 50 000
+steps, `collision_reward: -5`, commit `4fcf7d6`. Six runs in parallel, two threads each, took
+about 2 hours 10 minutes on CPU.
+
+```bash
+uv run poe train --algo ddpg --seed 0 --name ddpg-her-seed0   # and --seed 1, --seed 2
+uv run poe train --algo ddpg --seed 0 --algo-config configs/ddpg_plain.yaml --name ddpg-plain-seed0
+uv run poe evaluate --run results/models/ddpg-her-seed0
+```
+
+| Run | Success | Collision | Timeout | Position error (m) | Heading error (°) | Path length (m) |
+| --- | --- | --- | --- | --- | --- | --- |
+| DDPG+HER seed 0 | 60% | 13% | 27% | 2.38 | 11.5 | 41.4 |
+| DDPG+HER seed 1 | 68% | 27% | 5% | 2.86 | 13.2 | 33.9 |
+| DDPG+HER seed 2 | 97% | 2% | 1% | 2.41 | 7.2 | 26.3 |
+| **DDPG+HER mean ± std** | **75.0 ± 19.5%** | **14.0 ± 12.5%** | **11.0%** | **2.55 ± 0.26** | **10.6 ± 3.1** | **33.9** |
+| DDPG seed 0 | 86% | 5% | 9% | 2.08 | 10.7 | 28.6 |
+| DDPG seed 1 | 75% | 11% | 14% | 2.30 | 10.5 | 32.4 |
+| DDPG seed 2 | 80% | 3% | 17% | 1.93 | 10.9 | 35.3 |
+| **DDPG mean ± std** | **80.3 ± 5.5%** | **6.3 ± 4.2%** | **13.3%** | **2.11 ± 0.18** | **10.7 ± 0.2** | **32.1** |
+
+**DDPG parks, but less reliably and more slowly than SAC.** Both variants stay 10 to 15 points
+below SAC (92.7% and 91.3%). Unlike SAC, they time out in 11 to 13% of episodes, and episodes
+last 80 to 90 steps on average against SAC's 25 to 30. HER makes no clear difference: DDPG+HER
+has the best single seed (97%) but also the two worst, so its spread is large.
+
+DDPG learns later than SAC and had not levelled off at 50 000 steps. Training success over the
+last 100 episodes was about 10% at 15k steps, about 20% at 22k and 66 to 91% at the end, while
+SAC levelled off by about 40k. A longer budget or more action noise may close part of the gap,
+but would break the equal-budget comparison with SAC.

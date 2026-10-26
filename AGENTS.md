@@ -32,6 +32,7 @@ uv run poe check-env                     # headless random-action episodes
 uv run poe sim [--demo] [--parked 10]    # interactive pygame viewer
 uv run poe train --algo ppo --seed 0     # ppo|sac|ddpg -> results/models/ppo-seed0, results/logs
 uv run poe evaluate --run results/models/ppo-seed0   # CSVs in <run>/evaluation
+uv run poe evaluate --run results/models/ppo-seed0 --set vehicles_count=10   # unseen scenarios
 uv run poe watch --run results/models/ppo-seed0 [--gif]  # play it in a window, or GIFs in results/videos
 ```
 
@@ -57,6 +58,9 @@ versions between runs that will be compared.
 - `training/train.py` and `evaluation/evaluate.py` are the shared pipeline every algorithm runs
   through: SB3 model + `Monitor`, `run.yaml` with seed, commit and both configs, deterministic
   evaluation on fixed seeds into `<run>/evaluation/{episodes,summary}.csv`.
+  `evaluate --set KEY=VALUE` changes environment keys for unseen scenarios and writes to
+  `<run>/evaluation-KEY=VALUE/`. It accepts only keys in `environment.yaml` or the run's
+  config, so list every new opt-in key there.
 - All environment randomness must come from `self.np_random` so `reset(seed=...)` reproduces a
   scenario.
 - Outputs go under `results/{models,logs,figures,videos}`. Git ignores their contents.

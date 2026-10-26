@@ -63,3 +63,13 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
 
     evaluate(run_dir, seeds=[100, 101], output=tmp_path / "again")
     pd.testing.assert_frame_equal(episodes, pd.read_csv(tmp_path / "again" / "episodes.csv"))
+
+    # An override reaches the environment, gets its own directory and leaves the run unchanged.
+    evaluate(run_dir, seeds=[100, 101], overrides={"duration": 1})
+    shorter = run_dir / "evaluation-duration=1"
+    assert pd.read_csv(shorter / "episodes.csv")["episode_length_steps"].le(5).all()
+    assert pd.read_csv(shorter / "summary.csv")["duration"].tolist() == [1]
+    pd.testing.assert_frame_equal(episodes, pd.read_csv(run_dir / "evaluation" / "episodes.csv"))
+    assert load_config(run_dir / RUN_FILE)["environment"] == environment
+    with pytest.raises(ValueError, match="vehicle_count"):
+        evaluate(run_dir, seeds=[100], overrides={"vehicle_count": 10})

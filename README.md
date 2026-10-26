@@ -70,6 +70,7 @@ The same commands work on Windows, Linux and in CI:
 | `uv run poe evaluate-bc --model results/models/bc.pt` | Evaluate BC with held-out seeds |
 | `uv run poe train --algo ppo --seed 0` | Train PPO, SAC or DDPG into `results/models/ppo-seed0`, TensorBoard logs in `results/logs` |
 | `uv run poe evaluate --run results/models/ppo-seed0` | Deterministic evaluation on 100 fixed seeds; CSVs in `<run>/evaluation` |
+| `uv run poe evaluate --run results/models/ppo-seed0 --set vehicles_count=10` | The same with environment keys changed, for scenarios not seen in training; CSVs in `<run>/evaluation-vehicles_count=10` |
 | `uv run poe watch --run results/models/ppo-seed0` | Watch the trained agent on 5 test seeds; `--gif` saves them to `results/videos` instead |
 | `uv run poe ci` | Lint, tests and smoke test; run this before pushing |
 | `uv run poe install-hooks` | Run `poe ci` automatically before every `git push` |

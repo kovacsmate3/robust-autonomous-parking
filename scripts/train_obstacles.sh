@@ -28,12 +28,13 @@ if [[ ${1:-} == --gpu ]]; then
   version=$(uv run python -c "import torch; print(torch.__version__.split('+')[0])")
   uv pip install --reinstall-package torch "torch==$version" \
     --index-url https://download.pytorch.org/whl/cu126
+  # get_arch_list() lacks sm_61, but its sm_60 kernels run on sm_61, so test with a real kernel.
   uv run python -c "
 import torch
 assert torch.cuda.is_available(), 'CUDA is not available'
-major, minor = torch.cuda.get_device_capability()
-assert f'sm_{major}{minor}' in torch.cuda.get_arch_list(), 'this torch build does not support the GPU'
-print('Training SAC and DDPG on', torch.cuda.get_device_name())
+x = torch.ones(64, 64, device='cuda')
+torch.nn.functional.relu(x @ x).sum().item()
+print('Training SAC and DDPG on', torch.cuda.get_device_name(), torch.cuda.get_arch_list())
 "
 fi
 

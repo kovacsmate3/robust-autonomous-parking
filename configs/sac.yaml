@@ -1,17 +1,26 @@
 # SAC settings for `poe train --algo sac`. `hyperparameters` are passed to
-# stable_baselines3.SAC as keyword arguments. The values are the SB3 2.9.0
-# defaults, written out so that runs do not change if those defaults do.
-# Tuning is issue #15. The environment comes from environment.yaml.
+# stable_baselines3.SAC as keyword arguments. They follow HighwayEnv's own SAC+HER
+# parking example (scripts/parking_her.ipynb); SB3's defaults learned to crash instead
+# of park (#15). The environment comes from environment.yaml.
 
-total_timesteps: 200000
+total_timesteps: 50000  # HighwayEnv's example budget; SAC+HER levels off by about 40k (#15)
 policy: MultiInputPolicy
+# Hindsight Experience Replay (HerReplayBuffer): these keys go to the buffer.
+# sac_plain.yaml is the same without HER.
+her:
+  n_sampled_goal: 4
+  goal_selection_strategy: future
 hyperparameters:
-  learning_rate: 0.0003
+  learning_rate: 0.001
   buffer_size: 1000000
-  learning_starts: 100
-  batch_size: 256
-  tau: 0.005
-  gamma: 0.99
+  # HER samples only from finished episodes, so training must not start before the first one
+  # ends: 500 is the longest episode (100 s at 5 Hz). The SB3 default is 100.
+  learning_starts: 500
+  batch_size: 1024
+  tau: 0.05
+  gamma: 0.95
   train_freq: 1
   gradient_steps: 1
   ent_coef: auto
+  policy_kwargs:
+    net_arch: [512, 512, 512]

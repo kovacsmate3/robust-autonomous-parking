@@ -53,8 +53,7 @@ versions between runs that will be compared.
   out explicitly). `observation.features` is a `{feature: scale}` mapping that
   `expand_feature_scales` turns into HighwayEnv's parallel `features`/`scales` lists. Algorithm
   hyperparameters go in their own files under `configs/`, so all algorithms share one environment.
-- `agents/{ppo,sac,ddpg}` are empty packages waiting for M3/M4 code.
-  Nothing algorithm-specific may go into the environment.
+- Nothing algorithm-specific may go into the environment; it belongs under `agents/`.
 - `training/train.py` and `evaluation/evaluate.py` are the shared pipeline every algorithm runs
   through: SB3 model + `Monitor`, `run.yaml` with seed, commit and both configs, deterministic
   evaluation on fixed seeds into `<run>/evaluation/{episodes,summary}.csv`.
@@ -70,8 +69,9 @@ versions between runs that will be compared.
 - Action: `Box(-1, 1, (2,))` = [acceleration ±5 m/s², steering ±45°]. Policy runs at 5 Hz,
   physics at 15 Hz.
 - Reward: `-(w · |achieved - desired|) ** 0.5` with `w = [1, 0.3, 0, 0, 0.02, 0.02]`, plus
-  `collision_reward` while crashed. That collision term is outside `compute_reward`, which
-  matters for HER. Success ignores speed and is loose (issue #10).
+  `collision_reward` (-5) while crashed. `compute_reward` includes that term only with
+  `collision_in_compute_reward` (on in `environment.yaml`), which HER needs. Success ignores
+  speed and is loose (issue #10).
 - Parked vehicles come from `vehicles_count`, not `parking-parked-v0` (which takes no config).
 
 ## Environment gotchas

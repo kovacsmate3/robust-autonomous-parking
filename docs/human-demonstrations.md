@@ -63,7 +63,8 @@ the configured simulated-time limit ends it as `timeout`. Success, crash and tim
 physical terminal outcomes. Manual resets, skips and exits are separate abort labels and do
 not fabricate Gymnasium termination/truncation flags. Success thresholds can be configured
 in the benchmark's `collection` mapping. The inherited distance reward is unchanged, including
-its separate collision penalty (-500, from `configs/environment.yaml`); this work does not
+its separate collision penalty (from `configs/environment.yaml`: -5, or -500 in recordings made
+before #15; each recording keeps its own config); this work does not
 introduce HER reward relabeling.
 
 ## Files and replay

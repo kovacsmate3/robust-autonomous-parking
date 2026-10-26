@@ -57,6 +57,22 @@ class RobustParkingEnv(ParkingEnv):
             self.observation_type = ProximityGoalObservation(self, **observation)
             self.observation_space = self.observation_type.space()
 
+    def compute_reward(
+        self, achieved_goal: np.ndarray, desired_goal: np.ndarray, info: Any, p: float = 0.5
+    ) -> float | np.ndarray:
+        """Goal term, plus ``collision_reward`` from ``info["crashed"]`` if
+        ``collision_in_compute_reward`` is set, so that HER relabelling keeps the crash penalty.
+
+        ``info`` is one dict, or one dict per row when called on a batch.
+        """
+        reward = super().compute_reward(achieved_goal, desired_goal, info, p)
+        if not self.config.get("collision_in_compute_reward", False):
+            return reward
+        # _reward and _is_success pass {}, so the step reward still adds the penalty only once.
+        infos = [info] if isinstance(info, dict) else info
+        crashed = np.array([step.get("crashed", False) for step in infos], dtype=float)
+        return reward + self.config["collision_reward"] * crashed.reshape(np.shape(reward))
+
     def _is_success(self, achieved_goal: np.ndarray, desired_goal: np.ndarray) -> bool:
         """HighwayEnv's success, narrowed by any ``success_*_tolerance`` that is set."""
         success = super()._is_success(achieved_goal, desired_goal)

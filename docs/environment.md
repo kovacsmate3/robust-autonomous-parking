@@ -173,15 +173,19 @@ w      = [1, 0.3, 0, 0, 0.02, 0.02]
 - Because the features are scaled, 1 m of `x` error costs 0.01 inside the root and 1 m of
   `y` error costs 0.003. Velocity has weight 0.
 - `collision_reward` is added on the step in which the car has crashed. A crash ends the
-  episode, so it is paid once. It is -5 in `parking-v0` and in `RobustParkingEnv()` with no
-  config, but **-500 in `configs/environment.yaml`**, the config we train with (see below).
+  episode, so it is paid once. It is -5 in `parking-v0`, in `RobustParkingEnv()` with no
+  config and in `configs/environment.yaml`, the config we train with (see below).
 - There is no success bonus. Reaching the goal is rewarded only by ending the stream of
   negative goal terms.
 
-`compute_reward(achieved_goal, desired_goal, info)` returns only the goal term and accepts
-batches. The step reward equals it except on a crash, where it adds `collision_reward`. Hindsight
-Experience Replay recomputes rewards with `compute_reward`, so relabelled transitions would
-lose the collision penalty. This needs care if HER is used.
+`compute_reward(achieved_goal, desired_goal, info)` accepts batches, with one `info` dict per
+row. By default (and in `parking-v0`) it returns only the goal term, so the step reward equals
+it except on a crash. Hindsight Experience Replay recomputes rewards with `compute_reward`, so
+relabelled crash transitions would lose the collision penalty. With
+`collision_in_compute_reward: true`, as in `configs/environment.yaml`, it also adds
+`collision_reward` when `info["crashed"]`, so it equals the step reward on every step. The step
+reward itself is unchanged, so this does not affect PPO. HER must then store the step infos
+(`copy_info_dict`, which `poe train` sets whenever HER is configured).
 
 How the pieces relate:
 
@@ -191,11 +195,15 @@ How the pieces relate:
 - **With -5, a crash is cheaper than a timeout.** -5 equals roughly 8 to 20 steps at the
   start distance, while a 500-step timeout there costs about -125 to -300. An agent that
   cannot yet park scores better by driving into a wall early than by searching for the spot.
-- **With -500, a crash is worse than any timeout.** 500 steps at the worst goal term add up
-  to about -440, so every crashed episode returns less than every timed-out one. This is why
-  `configs/environment.yaml` deliberately departs from `parking-v0` here. Everything built on
-  that file, including the human-demonstration benchmark, records crash returns on this
-  scale.
+- **A large penalty stops agents from learning to park.** `configs/environment.yaml` used
+  -500 until #15, so that every crash returned less than any timeout (about -440 at worst).
+  Under it PPO, SAC and SAC+HER all learned to stop crashing and then wait out the episode,
+  with 0% success. With HighwayEnv's SAC+HER settings (one seed, 50k steps), success over the
+  last 10k training steps was 97% at -5, 21% at -20, 5% at -50 and 0% at -100 and -500. At -5
+  the agent crashed in only 3% of those episodes, so the cheap crash did not become a
+  shortcut once it could park. With SB3's default SAC settings it did (98% crashes), so the
+  hyperparameters matter as well. Human demonstrations recorded before the change keep
+  -500 crash returns, since each recording stores its own config.
 - **Stricter success does not change the reward.** The tolerances below only decide when an
   episode counts as parked and ends. Velocity has weight 0, so the reward gives no signal to
   slow down; a speed tolerance makes success harder without telling the agent why.

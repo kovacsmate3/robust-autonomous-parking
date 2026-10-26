@@ -4,6 +4,11 @@ Every run uses the shared pipeline (`poe train`, `poe evaluate`). Evaluation is 
 on the 100 fixed `TEST_SEEDS`. Model files and logs are kept under `results/`, which git
 ignores, so the numbers are recorded here.
 
+The trained SAC and DDPG models are attached to the
+[`models-sac-ddpg` release](https://github.com/adorjannm/EIENAP9-project/releases/tag/models-sac-ddpg).
+Unzip them in the repository root to get `results/models/<run>/`, then `poe evaluate` or
+`poe watch` them.
+
 ## Baseline PPO (#14)
 
 Unchanged `configs/environment.yaml` and `configs/ppo.yaml` (SB3 default hyperparameters,

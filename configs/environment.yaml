@@ -51,3 +51,4 @@ add_walls: true
 # Randomization (RobustParkingEnv only; the values below leave parking-v0 unchanged)
 random_start: false  # true: start anywhere in the lot instead of at (0, 0)
 vehicles_count_range: null  # [low, high]: draw the parked vehicles per episode; overrides vehicles_count
+trees_count: 0  # 2 m square static obstacles placed anywhere in the lot

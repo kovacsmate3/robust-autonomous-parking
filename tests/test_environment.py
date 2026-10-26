@@ -12,7 +12,13 @@ from highway_env.vehicle.kinematics import Vehicle
 from stable_baselines3.common import env_checker as sb3_env_checker
 
 from autonomous_parking.environments import ENV_ID, RobustParkingEnv
-from autonomous_parking.environments.parking_env import START_AREA, START_CLEARANCE, overlaps
+from autonomous_parking.environments.parking_env import (
+    START_AREA,
+    START_CLEARANCE,
+    Tree,
+    in_goal_corridor,
+    overlaps,
+)
 from autonomous_parking.environments.seeds import TEST_SEEDS, TRAIN_SEEDS
 from autonomous_parking.utils.config import load_config
 
@@ -254,6 +260,52 @@ def test_parked_vehicle_count_is_drawn_from_the_range() -> None:
         assert environment.config["vehicles_count"] == 0
     finally:
         environment.close()
+
+
+def trees(environment: RobustParkingEnv) -> list[Tree]:
+    return [o for o in environment.road.objects if isinstance(o, Tree)]
+
+
+def test_trees_are_clear_of_vehicles_each_other_and_the_goal_approach() -> None:
+    environment = RobustParkingEnv({"random_start": True, "vehicles_count": 10, "trees_count": 8})
+    try:
+        for seed in range(30):
+            environment.reset(seed=seed)
+            planted = trees(environment)
+            goal = environment.vehicle.goal.position
+            assert len(planted) == 8
+            for i, tree in enumerate(planted):
+                assert np.all(np.abs(tree.position) <= START_AREA)
+                assert not in_goal_corridor(tree.position, goal)
+                others = [*environment.road.vehicles, *planted[:i], *planted[i + 1 :]]
+                assert min(gap(tree, other) for other in others) >= START_CLEARANCE - 1e-9
+    finally:
+        environment.close()
+
+
+def test_trees_are_reproducible_from_seed() -> None:
+    environment = RobustParkingEnv({"trees_count": 5})
+    try:
+        environment.reset(seed=3)
+        expected = [tuple(tree.position) for tree in trees(environment)]
+        environment.reset(seed=4)
+        assert [tuple(tree.position) for tree in trees(environment)] != expected
+        environment.reset(seed=3)
+        assert [tuple(tree.position) for tree in trees(environment)] == expected
+    finally:
+        environment.close()
+
+
+def test_driving_into_a_tree_is_a_crash(env: RobustParkingEnv) -> None:
+    env.reset(seed=0)
+    env.vehicle.heading = 0.0
+    env.road.objects.append(Tree(env.road, [6.0, 0.0]))
+
+    for _ in range(20):
+        *_, terminated, _, info = env.step(np.array([1.0, 0.0], dtype=np.float32))
+        if terminated:
+            break
+    assert info["crashed"]
 
 
 def test_train_and_test_seeds_are_disjoint() -> None:

@@ -17,7 +17,8 @@ Scripted demo:
     uses, and reports whether the car moved forward, turned, stopped and
     reversed as expected. Exits by itself.
 
-Add --parked 10 to either mode to fill ten spots with parked vehicles.
+Add --parked 10 to either mode to fill ten spots with parked vehicles, and --trees 5 to plant
+five trees in the lot.
 """
 
 import argparse
@@ -56,14 +57,16 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--demo", action="store_true", help="run the scripted manoeuvres")
     parser.add_argument("--episodes", type=int, default=2, help="demo episodes (default: 2)")
     parser.add_argument("--parked", type=int, default=0, help="number of parked vehicles")
+    parser.add_argument("--trees", type=int, default=0, help="number of trees in the lot")
     parser.add_argument("--seed", type=int, default=42, help="seed of the first episode")
     parser.add_argument("--max-steps", type=int, help="keyboard mode: quit after this many steps")
     return parser.parse_args()
 
 
-def make_env(parked: int, manual_control: bool) -> RobustParkingEnv:
+def make_env(parked: int, trees: int, manual_control: bool) -> RobustParkingEnv:
     config = load_config(CONFIG_PATH)
     config["vehicles_count"] = parked
+    config["trees_count"] = trees
     config["real_time_rendering"] = True  # pace the window at simulation speed
     # With manual_control, HighwayEnv maps the arrow keys to continuous actions
     # and ignores the action passed to step().
@@ -174,7 +177,7 @@ def run_demo(env: RobustParkingEnv, seed: int, episodes: int) -> list[bool | Non
 
 def main() -> None:
     args = parse_args()
-    env = make_env(args.parked, manual_control=not args.demo)
+    env = make_env(args.parked, args.trees, manual_control=not args.demo)
     try:
         if not args.demo:
             drive_with_keyboard(env, args.seed, args.max_steps)

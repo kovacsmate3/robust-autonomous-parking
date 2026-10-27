@@ -198,8 +198,8 @@ averaged per 10k steps:
 
 HER more than doubles training success for both SAC and DDPG, and only takes off after 20 to
 30k steps. SAC+HER swings between blocks per seed (0.32 then 0.21 for seed 0), which is why its
-test results range from 0% to 50%. PPO does not learn in 200 000 steps, as in the empty lot. The next step is a
-longer budget for SAC+HER and DDPG+HER:
+test results range from 0% to 50%. PPO does not learn in 200 000 steps, as in the empty lot.
+The next step is a longer budget for SAC+HER and DDPG+HER:
 
 ```bash
 ONLY="sac-her ddpg-her" TIMESTEPS=150000 SUFFIX=-150k JOBS=6 scripts/train_obstacles.sh --gpu

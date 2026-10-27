@@ -5,7 +5,9 @@ on the 100 fixed `TEST_SEEDS`. Model files and logs are kept under `results/`, w
 ignores, so the numbers are recorded here.
 
 The trained SAC and DDPG models are attached to the
-[`models-sac-ddpg` release](https://github.com/adorjannm/EIENAP9-project/releases/tag/models-sac-ddpg).
+[`models-sac-ddpg` release](https://github.com/adorjannm/EIENAP9-project/releases/tag/models-sac-ddpg),
+the models trained with parked cars and trees (#49) to the
+[`models-obstacles` release](https://github.com/adorjannm/EIENAP9-project/releases/tag/models-obstacles).
 Unzip them in the repository root to get `results/models/<run>/`, then `poe evaluate` or
 `poe watch` them.
 
@@ -257,6 +259,6 @@ parks in 67.7% of episodes against 49.3% for the empty-lot DDPG+HER, with fewer 
 
 **SAC+HER is unstable here.** Seeds 0 and 2 both collapsed to almost no successes after about
 40k steps. Seed 2 recovered from 80k on; seed 0 never did and ends in collisions and timeouts.
-The learning rate (1e-3) and `tau` (0.05) from HighwayEnv's example are the first suspects.
+The learning rate (1e-3) and `tau` (0.05) from HighwayEnv's example are the first suspects (#52).
 DDPG+HER, with the same values, did not collapse. Training levels off at about 75 to 80%, so
 more steps would add little.

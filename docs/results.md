@@ -182,8 +182,25 @@ JOBS=6 scripts/train_obstacles.sh --gpu   # trains and evaluates all 15 runs
 | **PPO mean ± std** | **0.3 ± 0.6%** | **99.7 ± 0.6%** | **0.0%** | **23.62 ± 0.20** | **84.3 ± 1.3** | **13.0** |
 
 **At 50 000 steps, retraining with obstacles is worse than not retraining.** The empty-lot
-models reach about 47 to 58% success on the same scene (measured on 50 test seeds, see #49),
-the retrained ones 8 to 27%. Most failures are still collisions.
+models from the sections above, evaluated on the same scene and the same 100 test seeds, park
+far more often, although they cannot see the obstacles (no `proximity` in their observation):
+
+```bash
+uv run poe evaluate --run results/models/sac-her-seed0 --set vehicles_count=10 --set trees_count=5 \
+  --output results/models/sac-her-seed0/evaluation-obstacles
+```
+
+| Algorithm (mean ± std of 3 seeds) | Empty lot | Empty-lot model, obstacles | Retrained, obstacles | Collision, empty-lot model / retrained |
+| --- | --- | --- | --- | --- |
+| SAC+HER | 92.7 ± 3.2% | 65.3 ± 3.2% | 17.0 ± 28.6% | 34.0% / 51.7% |
+| SAC | 91.3 ± 8.1% | 67.0 ± 6.2% | 10.0 ± 1.7% | 32.3% / 73.0% |
+| DDPG+HER | 75.0 ± 19.5% | 49.3 ± 15.9% | 27.3 ± 8.5% | 46.0% / 49.7% |
+| DDPG | 80.3 ± 5.5% | 61.0 ± 0.0% | 7.7 ± 3.2% | 33.3% / 64.3% |
+| PPO | 1.3 ± 0.6% | 1.3 ± 0.6% | 0.3 ± 0.6% | 98.7% / 99.7% |
+
+The obstacles cost the empty-lot models 19 to 27 points of success, almost all of it to
+collisions; timeouts fall to 1 to 6%. The retrained models crash at least as often and park
+far less.
 
 **The off-policy runs had not finished learning.** Training success over the last 100 episodes,
 averaged per 10k steps:

@@ -63,3 +63,6 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
 
     evaluate(run_dir, seeds=[100, 101], output=tmp_path / "again")
     pd.testing.assert_frame_equal(episodes, pd.read_csv(tmp_path / "again" / "episodes.csv"))
+
+    evaluate(run_dir, seeds=[100], output=tmp_path / "short", overrides={"duration": 1})
+    assert pd.read_csv(tmp_path / "short" / "episodes.csv")["episode_length_steps"].le(5).all()

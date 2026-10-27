@@ -4,6 +4,7 @@ The model plays one episode per seed on the environment config it was trained wi
 episode ends in exactly one outcome: collision if crashed, else success if ``is_success``,
 else timeout if truncated (the same rule as docs/environment.md). Writes
 ``episodes.csv`` (one row per seed) and ``summary.csv`` to ``<run>/evaluation/``.
+``--set vehicles_count=10 --set trees_count=5 --output ...`` evaluates on a changed environment.
 """
 
 import argparse
@@ -12,6 +13,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import yaml
 from stable_baselines3.common.base_class import BaseAlgorithm
 
 from autonomous_parking.environments import RobustParkingEnv
@@ -58,10 +60,18 @@ def run_episode(env: RobustParkingEnv, model: BaseAlgorithm, seed: int) -> dict[
     }
 
 
-def evaluate(run_dir: Path, seeds: list[int], output: Path | None = None) -> dict[str, Any]:
-    """Run the saved model once per seed, write the CSVs and return the summary."""
+def evaluate(
+    run_dir: Path,
+    seeds: list[int],
+    output: Path | None = None,
+    overrides: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Run the saved model once per seed, write the CSVs and return the summary.
+
+    ``overrides`` replace keys of the environment config the model was trained with.
+    """
     run = load_config(run_dir / RUN_FILE)
-    env = RobustParkingEnv(run["environment"])
+    env = RobustParkingEnv(run["environment"] | (overrides or {}))
     try:
         # A model trained with HerReplayBuffer can only be rebuilt with an environment.
         model = ALGORITHMS[run["algorithm"]].load(run_dir / MODEL_FILE, env=env, device="cpu")
@@ -89,9 +99,21 @@ def main() -> None:
     # Held-out seeds, outside the training seed range 0-999999.
     parser.add_argument("--first-seed", type=int, default=1_000_000, help="seeds are consecutive")
     parser.add_argument("--output", type=Path, help="default: <run>/evaluation")
+    parser.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="override an environment config key (YAML value); requires --output",
+    )
     args = parser.parse_args()
+    if args.set and not args.output:
+        parser.error("--set needs --output, so the run's own evaluation is not overwritten")
+    overrides = {
+        key: yaml.safe_load(value) for key, value in (item.split("=", 1) for item in args.set)
+    }
     seeds = list(range(args.first_seed, args.first_seed + args.episodes))
-    for key, value in evaluate(args.run, seeds, args.output).items():
+    for key, value in evaluate(args.run, seeds, args.output, overrides).items():
         print(f"{key:<30} {value:.4g}")
 
 

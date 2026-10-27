@@ -196,7 +196,8 @@ averaged per 10k steps:
 | DDPG | 0.01 | 0.03 | 0.03 | 0.06 | 0.10 |
 | PPO (200k steps, 40k per column) | 0.01 | 0.01 | 0.01 | 0.02 | 0.02 |
 
-HER triples success for both SAC and DDPG and only takes off after 20 to 30k steps. SAC+HER
+HER more than doubles training success for both SAC and DDPG, and only takes off after 20
+to 30k steps. SAC+HER
 swings between blocks per seed (0.32 then 0.21 for seed 0), which is why its test results range
 from 0% to 50%. PPO does not learn in 200 000 steps, as in the empty lot. The next step is a
 longer budget for SAC+HER and DDPG+HER:

@@ -1,0 +1,51 @@
+# Obstacle scene for retraining every algorithm (#49): configs/environment.yaml plus
+# 10 parked vehicles, 5 trees and the proximity observation, so the agent can see them.
+# Everything else is identical to environment.yaml. Keep the two files in sync.
+# See docs/environment.md for what each setting means.
+
+observation:
+  type: KinematicsGoal
+  features:  # each feature and the scale it is divided by, in observation order
+    x: 100
+    y: 100
+    vx: 5
+    vy: 5
+    cos_h: 1
+    sin_h: 1
+  normalize: false
+  # LiDAR distances to walls, parked vehicles and trees, appended to `observation`
+  proximity: {cells: 16, maximum_range: 60}
+
+action:
+  type: ContinuousAction  # [acceleration, steering], each in [-1, 1]
+  acceleration_range: [-5.0, 5.0]  # m/s^2
+  steering_range: [-0.7853981633974483, 0.7853981633974483]  # rad, +-45 degrees
+
+# Goal term of the reward: -(reward_weights . |achieved_goal - desired_goal|) ** 0.5
+reward_weights: [1, 0.3, 0, 0, 0.02, 0.02]
+success_goal_reward: 0.12  # success when the goal term is above -0.12
+# Added to the reward on a crash. -500 (used until #15) kept every algorithm from learning
+# to park; see "Reward" in docs/environment.md.
+collision_reward: -5
+# true: compute_reward also adds collision_reward when info["crashed"], so it matches the step
+# reward and HER relabelling keeps the penalty. The step reward is the same either way.
+collision_in_compute_reward: true
+
+# Optional stricter success, on top of success_goal_reward; null leaves a check off.
+# Values are to be chosen after the first training runs (#14).
+success_position_tolerance: null  # m, distance from the spot centre
+success_heading_tolerance_degrees: null  # degrees, absolute heading error
+success_speed_tolerance: null  # m/s, absolute speed
+
+simulation_frequency: 15  # Hz, physics steps
+policy_frequency: 5  # Hz, agent decisions (3 physics steps per action)
+duration: 100  # s of simulated time before the episode is truncated
+
+controlled_vehicles: 1
+vehicles_count: 10  # parked vehicles; 10 reproduces parking-parked-v0
+add_walls: true
+
+# Randomization (RobustParkingEnv only)
+random_start: false  # true: start anywhere in the lot instead of at (0, 0)
+vehicles_count_range: null  # [low, high]: draw the parked vehicles per episode; overrides vehicles_count
+trees_count: 5  # 2 m square static obstacles placed anywhere in the lot

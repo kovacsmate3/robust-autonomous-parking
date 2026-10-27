@@ -2,8 +2,10 @@
 # stable_baselines3.PPO as keyword arguments. They follow a known-good SB3 PPO parking setup
 # (github.com/MKatrodiya/Automatic-Parking); SB3's defaults learned to crash instead of park
 # (#14, #48). The environment comes from environment.yaml.
+# scripts/train_obstacles.sh reads this file too, so each of its PPO runs also takes 3M steps
+# in 8 processes; on the obstacle scene, which steps about 6x slower, that is many hours.
 
-total_timesteps: 2000000  # a one-seed pilot parked in 94% of test episodes at 2M (#48)
+total_timesteps: 3000000  # 3 seeds parked in 96% of test episodes at 3M, 78% at 2M (#48)
 policy: MultiInputPolicy
 n_envs: 8  # environments stepped in parallel; each rollout is n_envs x n_steps
 hyperparameters:

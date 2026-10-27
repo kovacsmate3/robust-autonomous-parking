@@ -221,3 +221,42 @@ The next step is a longer budget for SAC+HER and DDPG+HER:
 ```bash
 ONLY="sac-her ddpg-her" TIMESTEPS=150000 SUFFIX=-150k JOBS=6 scripts/train_obstacles.sh --gpu
 ```
+
+### 150 000 steps for SAC+HER and DDPG+HER
+
+Same setup, 150 000 steps, commit `bb639ff`. Six runs in parallel on the same machine took
+5.2 hours (DDPG+HER) and 5.7 hours (SAC+HER). The first 50 000 steps reproduce the 50k runs
+exactly.
+
+| Run | Success | Collision | Timeout | Position error (m) | Heading error (°) | Path length (m) |
+| --- | --- | --- | --- | --- | --- | --- |
+| SAC+HER seed 0 | 0% | 60% | 40% | 25.47 | 65.5 | 22.8 |
+| SAC+HER seed 1 | 74% | 24% | 2% | 5.30 | 23.6 | 20.7 |
+| SAC+HER seed 2 | 70% | 24% | 6% | 5.77 | 22.7 | 21.1 |
+| **SAC+HER mean ± std** | **48.0 ± 41.6%** | **36.0 ± 20.8%** | **16.0%** | **12.18 ± 11.51** | **37.3 ± 24.5** | **21.5** |
+| DDPG+HER seed 0 | 65% | 31% | 4% | 6.15 | 25.3 | 21.6 |
+| DDPG+HER seed 1 | 72% | 24% | 4% | 5.31 | 20.7 | 24.4 |
+| DDPG+HER seed 2 | 66% | 29% | 5% | 5.82 | 21.7 | 24.7 |
+| **DDPG+HER mean ± std** | **67.7 ± 3.8%** | **28.0 ± 3.6%** | **4.3%** | **5.76 ± 0.42** | **22.6 ± 2.5** | **23.6** |
+
+Training success, averaged per 10k steps:
+
+| Run | 10k | 30k | 50k | 70k | 90k | 110k | 130k | 150k |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| DDPG+HER seed 0 | 0.01 | 0.07 | 0.24 | 0.59 | 0.61 | 0.69 | 0.72 | 0.75 |
+| DDPG+HER seed 1 | 0.00 | 0.04 | 0.28 | 0.43 | 0.55 | 0.72 | 0.68 | 0.76 |
+| DDPG+HER seed 2 | 0.01 | 0.19 | 0.30 | 0.46 | 0.61 | 0.73 | 0.77 | 0.75 |
+| SAC+HER seed 0 | 0.01 | 0.15 | 0.21 | 0.00 | 0.00 | 0.00 | 0.00 | 0.01 |
+| SAC+HER seed 1 | 0.01 | 0.09 | 0.38 | 0.65 | 0.76 | 0.77 | 0.79 | 0.81 |
+| SAC+HER seed 2 | 0.01 | 0.09 | 0.14 | 0.09 | 0.49 | 0.65 | 0.73 | 0.74 |
+
+**With 150 000 steps, retraining beats the empty-lot models on the obstacle scene.** DDPG+HER
+parks in 67.7% of episodes against 49.3% for the empty-lot DDPG+HER, with fewer collisions
+(28% against 46%), and its three seeds agree. Two SAC+HER seeds reach 70 to 74%, against
+65.3% for the empty-lot SAC+HER.
+
+**SAC+HER is unstable here.** Seeds 0 and 2 both collapsed to almost no successes after about
+40k steps. Seed 2 recovered from 80k on; seed 0 never did and ends in collisions and timeouts.
+The learning rate (1e-3) and `tau` (0.05) from HighwayEnv's example are the first suspects.
+DDPG+HER, with the same values, did not collapse. Training levels off at about 75 to 80%, so
+more steps would add little.

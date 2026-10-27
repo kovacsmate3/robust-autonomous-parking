@@ -9,12 +9,16 @@
 # threads. PPO always trains on the CPU, where SB3 runs MLP policies faster. Each run's output
 # goes to results/logs/<run>.log; the per-run summary is printed at the end. Every GPU process
 # holds a few hundred MB of CUDA context, so keep JOBS around 6 on a 4 GB card.
+# ONLY="sac-her ddpg-her" trains a subset; TIMESTEPS=150000 SUFFIX=-150k gives longer runs their
+# own names (sac-her-obstacles-150k-seed0), so the 50k-step runs are kept.
 # Smoke test: TIMESTEPS=600 EPISODES=2 RESULTS=/tmp/smoke scripts/train_obstacles.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 export ENV_CONFIG=configs/environment_obstacles.yaml
 export RESULTS=${RESULTS:-results} TIMESTEPS=${TIMESTEPS:-} EPISODES=${EPISODES:-100}
+export SUFFIX=${SUFFIX:-}
+ONLY=${ONLY:-}
 SEEDS=(0 1 2)
 CORES=$(nproc)
 export JOBS=${JOBS:-$(( CORES / 2 > 0 ? CORES / 2 : 1 ))}
@@ -53,7 +57,7 @@ RUNS=(
 )
 
 run() {
-  local name=$1-obstacles-seed$4 algo=$2 config=$3 seed=$4
+  local name=$1-obstacles$SUFFIX-seed$4 algo=$2 config=$3 seed=$4
   local run_dir=$RESULTS/models/$name log=$RESULTS/logs/$name.log
   if [[ -f $run_dir/model.zip ]]; then
     echo "skip  $name (already trained)"
@@ -76,10 +80,12 @@ run() {
 export -f run
 
 mkdir -p "$RESULTS/logs"
-echo "$(( ${#RUNS[@]} * ${#SEEDS[@]} )) runs, $JOBS at a time, $THREADS threads each"
+echo "$JOBS runs at a time, $THREADS threads each"
 status=0
 for seed in "${SEEDS[@]}"; do
-  for spec in "${RUNS[@]}"; do echo "$spec $seed"; done
+  for spec in "${RUNS[@]}"; do
+    if [[ -z $ONLY || " $ONLY " == *" ${spec%% *} "* ]]; then echo "$spec $seed"; fi
+  done
 done | xargs -P "$JOBS" -L 1 bash -c 'run "$@"' _ || status=$?
 
 uv run python - "$RESULTS" <<'EOF'
@@ -90,7 +96,7 @@ import pandas as pd
 
 rows = [
     {"run": path.parents[1].name, **pd.read_csv(path).iloc[0]}
-    for path in sorted(Path(sys.argv[1], "models").glob("*-obstacles-seed*/evaluation/summary.csv"))
+    for path in sorted(Path(sys.argv[1], "models").glob("*-obstacles*-seed*/evaluation/summary.csv"))
 ]
 if rows:
     table = pd.DataFrame(rows)

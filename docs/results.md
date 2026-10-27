@@ -144,3 +144,63 @@ DDPG learns later than SAC and had not levelled off at 50 000 steps. Training su
 last 100 episodes was about 10% at 15k steps, about 20% at 22k and 66 to 91% at the end, while
 SAC levelled off by about 40k. A longer budget or more action noise may close part of the gap,
 but would break the equal-budget comparison with SAC.
+
+## Retraining with parked cars and trees (#49)
+
+`configs/environment_obstacles.yaml`: `environment.yaml` plus 10 parked vehicles, 5 trees and
+`observation.proximity` (16 LiDAR cells, 60 m), so the agent can see the obstacles. Same
+algorithm configs as the empty-lot runs above, 50 000 steps (PPO 200 000), commit `00bc4a5`.
+All 15 runs went through `scripts/train_obstacles.sh --gpu` on an 8-core machine with a GTX 1050
+Ti, six at a time; SAC and DDPG trained on the GPU, PPO on the CPU. A SAC or DDPG run took
+75 to 115 minutes, a PPO run 3.5 to 4.5 hours.
+
+```bash
+JOBS=6 scripts/train_obstacles.sh --gpu   # trains and evaluates all 15 runs
+```
+
+| Run | Success | Collision | Timeout | Position error (m) | Heading error (°) | Path length (m) |
+| --- | --- | --- | --- | --- | --- | --- |
+| SAC+HER seed 0 | 1% | 47% | 52% | 24.76 | 90.0 | 29.2 |
+| SAC+HER seed 1 | 50% | 37% | 13% | 7.21 | 33.6 | 20.8 |
+| SAC+HER seed 2 | 0% | 71% | 29% | 22.63 | 76.9 | 21.4 |
+| **SAC+HER mean ± std** | **17.0 ± 28.6%** | **51.7 ± 17.5%** | **31.3%** | **18.20 ± 9.58** | **66.8 ± 29.5** | **23.8** |
+| SAC seed 0 | 9% | 72% | 19% | 13.32 | 57.0 | 19.0 |
+| SAC seed 1 | 12% | 75% | 13% | 12.52 | 67.7 | 19.4 |
+| SAC seed 2 | 9% | 72% | 19% | 10.85 | 55.4 | 21.5 |
+| **SAC mean ± std** | **10.0 ± 1.7%** | **73.0 ± 1.7%** | **17.0%** | **12.23 ± 1.26** | **60.0 ± 6.7** | **20.0** |
+| DDPG+HER seed 0 | 27% | 45% | 28% | 5.78 | 23.2 | 31.5 |
+| DDPG+HER seed 1 | 36% | 46% | 18% | 6.21 | 23.6 | 31.1 |
+| DDPG+HER seed 2 | 19% | 58% | 23% | 8.56 | 32.1 | 30.5 |
+| **DDPG+HER mean ± std** | **27.3 ± 8.5%** | **49.7 ± 7.2%** | **23.0%** | **6.85 ± 1.50** | **26.3 ± 5.0** | **31.1** |
+| DDPG seed 0 | 9% | 67% | 24% | 11.98 | 47.8 | 25.8 |
+| DDPG seed 1 | 10% | 66% | 24% | 11.03 | 55.0 | 31.6 |
+| DDPG seed 2 | 4% | 60% | 36% | 11.15 | 51.0 | 27.9 |
+| **DDPG mean ± std** | **7.7 ± 3.2%** | **64.3 ± 3.8%** | **28.0%** | **11.39 ± 0.52** | **51.3 ± 3.6** | **28.4** |
+| PPO seed 0 | 0% | 100% | 0% | 23.54 | 85.0 | 12.8 |
+| PPO seed 1 | 0% | 100% | 0% | 23.84 | 85.2 | 13.1 |
+| PPO seed 2 | 1% | 99% | 0% | 23.47 | 82.8 | 13.2 |
+| **PPO mean ± std** | **0.3 ± 0.6%** | **99.7 ± 0.6%** | **0.0%** | **23.62 ± 0.20** | **84.3 ± 1.3** | **13.0** |
+
+**At 50 000 steps, retraining with obstacles is worse than not retraining.** The empty-lot
+models reach about 47 to 58% success on the same scene (measured on 50 test seeds, see #49),
+the retrained ones 8 to 27%. Most failures are still collisions.
+
+**The off-policy runs had not finished learning.** Training success over the last 100 episodes,
+averaged per 10k steps:
+
+| Run | 0–10k | 10–20k | 20–30k | 30–40k | 40–50k |
+| --- | --- | --- | --- | --- | --- |
+| DDPG+HER (3 seeds) | 0.01 | 0.02 | 0.10 | 0.22 | 0.27 |
+| SAC+HER (3 seeds) | 0.01 | 0.04 | 0.11 | 0.26 | 0.24 |
+| SAC | 0.01 | 0.02 | 0.04 | 0.07 | 0.10 |
+| DDPG | 0.01 | 0.03 | 0.03 | 0.06 | 0.10 |
+| PPO (200k steps, 40k per column) | 0.01 | 0.01 | 0.01 | 0.02 | 0.02 |
+
+HER triples success for both SAC and DDPG and only takes off after 20 to 30k steps. SAC+HER
+swings between blocks per seed (0.32 then 0.21 for seed 0), which is why its test results range
+from 0% to 50%. PPO does not learn in 200 000 steps, as in the empty lot. The next step is a
+longer budget for SAC+HER and DDPG+HER:
+
+```bash
+ONLY="sac-her ddpg-her" TIMESTEPS=150000 SUFFIX=-150k JOBS=6 scripts/train_obstacles.sh --gpu
+```

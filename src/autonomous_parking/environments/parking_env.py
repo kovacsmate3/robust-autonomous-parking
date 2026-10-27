@@ -6,12 +6,18 @@ import numpy as np
 from highway_env import utils
 from highway_env.envs.parking_env import ParkingEnv
 from highway_env.vehicle.kinematics import Vehicle
+from highway_env.vehicle.objects import Obstacle, RoadObject
 
 from autonomous_parking.environments.observations import ProximityGoalObservation
 
 ENV_ID = "RobustParking-v0"
 START_AREA = np.array([30.0, 17.0])  # half-size [m]; any heading stays clear of the walls
 START_CLEARANCE = 1.0  # m, smallest gap between a random start and any other vehicle
+GOAL_CORRIDOR_HALF_WIDTH = 4.0  # m, trees stay out of this strip from the goal to the aisle centre
+
+
+class Tree(Obstacle):
+    """A 2 m by 2 m static obstacle standing anywhere in the lot."""
 
 
 class RobustParkingEnv(ParkingEnv):
@@ -110,13 +116,15 @@ class RobustParkingEnv(ParkingEnv):
                 super()._create_vehicles()
             finally:
                 self.config["vehicles_count"] = count
+        for _ in range(self.config.get("trees_count", 0)):
+            self._plant_tree()
         if self.config.get("random_start", False):
             for vehicle in self.controlled_vehicles:
                 self._place_at_random_start(vehicle)
 
     def _place_at_random_start(self, vehicle: Vehicle) -> None:
-        """Move the car to a random position in the lot, clear of other vehicles and its goal."""
-        others = [other for other in self.road.vehicles if other is not vehicle]
+        """Move the car to a random position in the lot, clear of vehicles, trees and its goal."""
+        others = [other for other in self.road.vehicles if other is not vehicle] + self._trees()
         while True:
             vehicle.position = self.np_random.uniform(-START_AREA, START_AREA)
             near_goal = np.linalg.norm(vehicle.position - vehicle.goal.position) < vehicle.LENGTH
@@ -125,8 +133,32 @@ class RobustParkingEnv(ParkingEnv):
                 break
         vehicle.on_state_update()
 
+    def _plant_tree(self) -> None:
+        """Add a tree clear of every vehicle and tree, and out of each goal's approach."""
+        tree = Tree(self.road, [0.0, 0.0])
+        others = self.road.vehicles + self._trees()
+        goals = [vehicle.goal.position for vehicle in self.controlled_vehicles]
+        while True:
+            tree.position = self.np_random.uniform(-START_AREA, START_AREA)
+            blocked = any(overlaps(tree, other, START_CLEARANCE) for other in others)
+            if not blocked and not any(in_goal_corridor(tree.position, g) for g in goals):
+                break
+        self.road.objects.append(tree)
 
-def overlaps(first: Vehicle, second: Vehicle, margin: float = 0.0) -> bool:
+    def _trees(self) -> list[Tree]:
+        return [o for o in self.road.objects if isinstance(o, Tree)]
+
+
+def in_goal_corridor(position: np.ndarray, goal: np.ndarray) -> bool:
+    """Whether ``position`` lies in the strip from the goal spot's far end to the aisle centre."""
+    along = position[1] * np.sign(goal[1])
+    return (
+        abs(position[0] - goal[0]) < GOAL_CORRIDOR_HALF_WIDTH
+        and 0 <= along <= abs(goal[1]) + GOAL_CORRIDOR_HALF_WIDTH
+    )
+
+
+def overlaps(first: RoadObject, second: RoadObject, margin: float = 0.0) -> bool:
     """Whether ``first`` intersects ``second`` enlarged by ``margin`` on every side."""
     half = np.array([second.LENGTH, second.WIDTH]) / 2 + margin
     corners = half * np.array([[-1, -1], [-1, 1], [1, 1], [1, -1], [-1, -1]])

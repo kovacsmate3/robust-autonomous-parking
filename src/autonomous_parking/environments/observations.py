@@ -8,7 +8,7 @@ from highway_env.envs.common.observation import KinematicsGoalObservation, Lidar
 
 
 class ProximityGoalObservation(KinematicsGoalObservation):
-    """``KinematicsGoal`` with LiDAR distances to walls and parked cars appended to ``observation``.
+    """``KinematicsGoal`` with LiDAR distances to obstacles appended to ``observation``.
 
     ``cells`` rays split the full circle in the world frame; ray ``i`` points at angle
     ``i * 2 pi / cells`` from ``+x``. Each distance is divided by ``maximum_range``, so 1 means

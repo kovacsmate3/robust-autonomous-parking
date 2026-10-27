@@ -51,7 +51,7 @@ if it is not installed.
 
 The last command opens the simulation window. Drive with the arrow keys, press `R` to reset
 and `Esc` to quit. Add `--demo` for a scripted run that checks forward, steering, braking and
-reverse by itself, and `--parked 10` to add parked vehicles.
+reverse by itself, `--parked 10` to add parked vehicles and `--trees 5` to plant trees.
 
 ## Commands
 

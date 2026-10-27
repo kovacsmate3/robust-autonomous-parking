@@ -332,6 +332,19 @@ def test_yaml_config_builds_a_working_env() -> None:
         environment.close()
 
 
+def test_obstacle_config_only_adds_obstacles_and_proximity() -> None:
+    config = load_config(CONFIG_PATH)
+    obstacles = load_config(CONFIG_PATH.with_name("environment_obstacles.yaml"))
+    environment = RobustParkingEnv(obstacles)
+    proximity = obstacles["observation"].pop("proximity")
+    assert obstacles == {**config, "vehicles_count": 10, "trees_count": 5}
+    try:
+        observation, _ = environment.reset(seed=0)
+        assert observation["observation"].shape == (6 + proximity["cells"],)
+    finally:
+        environment.close()
+
+
 def test_yaml_config_equals_upstream_parking_v0() -> None:
     environment = RobustParkingEnv(load_config(CONFIG_PATH))
     upstream = gym.make("parking-v0").unwrapped

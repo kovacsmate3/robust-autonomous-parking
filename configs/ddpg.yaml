@@ -1,19 +1,26 @@
 # DDPG settings for `poe train --algo ddpg`. `hyperparameters` are passed to
-# stable_baselines3.DDPG as keyword arguments. The values are the SB3 2.9.0
-# defaults, written out so that runs do not change if those defaults do.
-# Tuning is issue #16. The environment comes from environment.yaml.
+# stable_baselines3.DDPG as keyword arguments. They match configs/sac.yaml (HighwayEnv's
+# SAC+HER parking example) wherever DDPG has the same setting, so that the two off-policy
+# methods compare fairly (#16). The environment comes from environment.yaml.
 
-total_timesteps: 200000
+total_timesteps: 50000  # same budget as SAC
 policy: MultiInputPolicy
 # DDPG explores only through action noise, which SB3 leaves off by default:
 # Gaussian noise with this standard deviation is added to each action.
 action_noise_std: 0.1
+# Hindsight Experience Replay (HerReplayBuffer), as in sac.yaml.
+# ddpg_plain.yaml is the same without HER.
+her:
+  n_sampled_goal: 4
+  goal_selection_strategy: future
 hyperparameters:
   learning_rate: 0.001
   buffer_size: 1000000
-  learning_starts: 100
-  batch_size: 256
-  tau: 0.005
-  gamma: 0.99
+  learning_starts: 500  # HER samples only from finished episodes; see sac.yaml
+  batch_size: 1024
+  tau: 0.05
+  gamma: 0.95
   train_freq: 1
   gradient_steps: 1
+  policy_kwargs:
+    net_arch: [512, 512, 512]

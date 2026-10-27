@@ -73,3 +73,6 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
     assert load_config(run_dir / RUN_FILE)["environment"] == environment
     with pytest.raises(ValueError, match="vehicle_count"):
         evaluate(run_dir, seeds=[100], overrides={"vehicle_count": 10})
+
+    evaluate(run_dir, seeds=[100], output=tmp_path / "short", overrides={"duration": 1})
+    assert pd.read_csv(tmp_path / "short" / "episodes.csv")["episode_length_steps"].le(5).all()

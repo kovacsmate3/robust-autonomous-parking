@@ -33,6 +33,10 @@ collision_reward: -5
 # true: compute_reward also adds collision_reward when info["crashed"], so it matches the step
 # reward and HER relabelling keeps the penalty. The step reward is the same either way.
 collision_in_compute_reward: true
+# Reward variants (#12); the defaults leave the reward unchanged. Success is still judged on
+# the goal term with reward_weights, so a variant only changes what the agent learns from.
+reward_success_bonus: 0  # added while the goal term is above -success_goal_reward
+reward_heading_weight: null  # replaces the cos_h and sin_h weights in the reward
 
 # Optional stricter success, on top of success_goal_reward; null leaves a check off.
 # Values are to be chosen after the first training runs (#14).

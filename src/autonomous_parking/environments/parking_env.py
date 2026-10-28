@@ -66,12 +66,24 @@ class RobustParkingEnv(ParkingEnv):
     def compute_reward(
         self, achieved_goal: np.ndarray, desired_goal: np.ndarray, info: Any, p: float = 0.5
     ) -> float | np.ndarray:
-        """Goal term, plus ``collision_reward`` from ``info["crashed"]`` if
-        ``collision_in_compute_reward`` is set, so that HER relabelling keeps the crash penalty.
+        """Goal term with the opt-in reward variants (#12), plus ``collision_reward`` from
+        ``info["crashed"]`` if ``collision_in_compute_reward`` is set, so that HER relabelling
+        keeps the crash penalty.
 
         ``info`` is one dict, or one dict per row when called on a batch.
         """
-        reward = super().compute_reward(achieved_goal, desired_goal, info, p)
+        goal = super().compute_reward(achieved_goal, desired_goal, info, p)
+        reward = goal
+        heading_weight = self.config.get("reward_heading_weight")
+        if heading_weight is not None:
+            features = self.config["observation"]["features"]
+            weights = np.where(
+                np.isin(features, ["cos_h", "sin_h"]), heading_weight, self.config["reward_weights"]
+            )
+            reward = -np.power(np.dot(np.abs(achieved_goal - desired_goal), weights), p)
+        bonus = self.config.get("reward_success_bonus", 0)
+        if bonus:
+            reward = reward + bonus * (goal > -self.config["success_goal_reward"])
         if not self.config.get("collision_in_compute_reward", False):
             return reward
         # _reward and _is_success pass {}, so the step reward still adds the penalty only once.
@@ -81,7 +93,9 @@ class RobustParkingEnv(ParkingEnv):
 
     def _is_success(self, achieved_goal: np.ndarray, desired_goal: np.ndarray) -> bool:
         """HighwayEnv's success, narrowed by any ``success_*_tolerance`` that is set."""
-        success = super()._is_success(achieved_goal, desired_goal)
+        # The parent's goal term, so that the reward variants don't change what counts as parked.
+        goal = ParkingEnv.compute_reward(self, achieved_goal, desired_goal, {})
+        success = bool(goal > -self.config["success_goal_reward"])
         position = self.config.get("success_position_tolerance")
         heading = self.config.get("success_heading_tolerance_degrees")
         speed = self.config.get("success_speed_tolerance")

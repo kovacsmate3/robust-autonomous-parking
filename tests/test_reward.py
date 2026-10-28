@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from autonomous_parking.environments import RobustParkingEnv
 from autonomous_parking.utils.config import load_config
@@ -24,8 +25,11 @@ def drive_into_a_wall(environment: RobustParkingEnv) -> list[tuple[dict, float, 
     return steps
 
 
-def test_compute_reward_matches_the_step_reward_including_the_crash() -> None:
-    environment = RobustParkingEnv(load_config(CONFIG_PATH))
+@pytest.mark.parametrize(
+    "variant", [{}, {"reward_success_bonus": 5}, {"reward_heading_weight": 0.1}]
+)
+def test_compute_reward_matches_the_step_reward_including_the_crash(variant: dict) -> None:
+    environment = RobustParkingEnv(load_config(CONFIG_PATH) | variant)
     try:
         for observation, reward, info in drive_into_a_wall(environment):
             goals = observation["achieved_goal"], observation["desired_goal"]
@@ -57,3 +61,39 @@ def test_compute_reward_ignores_crashes_by_default() -> None:
         assert environment.compute_reward(*goals, info) == environment.compute_reward(*goals, {})
     finally:
         environment.close()
+
+
+def test_success_bonus_is_paid_only_on_success() -> None:
+    config = load_config(CONFIG_PATH)
+    environment = RobustParkingEnv(config | {"reward_success_bonus": 5})
+    baseline = RobustParkingEnv(config)
+    try:
+        observation, _ = environment.reset(seed=0)
+        desired = observation["desired_goal"]
+        achieved = np.stack([observation["achieved_goal"], desired])  # at the start, on the goal
+        targets, infos = np.stack([desired] * 2), [{}] * 2
+
+        rewards = environment.compute_reward(achieved, targets, infos)
+
+        expected = baseline.compute_reward(achieved, targets, infos) + np.array([0, 5])
+        np.testing.assert_allclose(rewards, expected)
+        assert [environment._is_success(a, desired) for a in achieved] == [False, True]
+    finally:
+        environment.close()
+        baseline.close()
+
+
+def test_heading_weight_changes_the_reward_but_not_success() -> None:
+    config = load_config(CONFIG_PATH)
+    environment = RobustParkingEnv(config | {"reward_heading_weight": 0.1})
+    baseline = RobustParkingEnv(config)
+    desired = np.array([0.1, 0.14, 0, 0, 0, 1])  # a spot facing up
+    heading = np.radians(70)  # 20 degrees off, on the spot centre
+    achieved = np.array([0.1, 0.14, 0, 0, np.cos(heading), np.sin(heading)])
+    try:
+        assert environment.compute_reward(achieved, desired, {}) < -0.12
+        assert baseline.compute_reward(achieved, desired, {}) > -0.12
+        assert environment._is_success(achieved, desired)
+    finally:
+        environment.close()
+        baseline.close()

@@ -196,8 +196,9 @@ Success is always judged on the goal term with `reward_weights`, so runs with di
 variants are compared on the same definition of parked.
 
 - `reward_success_bonus` (default 0) is added while the goal term is above
-  `-success_goal_reward`. Success ends the episode, so it is paid once, like the collision
-  penalty.
+  `-success_goal_reward`. Success ends the episode, so a real episode pays it once. HER's
+  relabelled transitions keep the stored `done` flag, though, so a car that stands at a
+  relabelled goal earns the bonus at every step (see `docs/results.md`).
 - `reward_heading_weight` (default null) replaces the `cos_h` and `sin_h` weights in the
   reward. With 0.1 instead of 0.02, a 10° heading error costs as much as 1.9 m of `x` error
   instead of 0.4 m.

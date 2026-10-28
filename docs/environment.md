@@ -106,6 +106,7 @@ observation:
   proximity:
     cells: 16          # number of rays
     maximum_range: 60  # m; a ray that hits nothing within this range reads 1
+    ego_frame: false   # optional; true: rays turn with the car and start at its outline
 ```
 
 - `observation` becomes `Box((6 + cells,), float64)`: the six features, then one distance per
@@ -120,7 +121,13 @@ observation:
   the wall ahead along `+x` reads `34.5 / 60` and the one along `+y` reads `20.5 / 60`.
 - `achieved_goal` and `desired_goal` are unchanged, and so are rewards and success, which
   HighwayEnv computes from a separate observation. HER still works.
-- **Keep `maximum_range` at 60 m.** HighwayEnv's `LidarObservation`, which computes the
+- With `ego_frame: true` (used by `configs/environment_obstacles.yaml`, with a 20 m range),
+  ray `i` points at `i * 360 / cells` degrees from the car's heading, so ray 0 looks straight
+  ahead and ray `cells / 2` straight back, and each distance is measured from the car's outline
+  (a 5 m by 2 m rectangle) instead of its centre, so 0 means touching. These distances are
+  computed by `ray_box_distances`, not HighwayEnv, and see every obstacle the ray hits within
+  range, so the range can be short.
+- **Without `ego_frame`, keep `maximum_range` at 60 m.** HighwayEnv's `LidarObservation`, which computes the
   distances, skips any obstacle whose centre is beyond the range, even if part of it is
   closer. The walls are 70 m and 42 m long, so with a 20 m range a car at `(22, 18)` reads 1 on
   every ray although a wall is 2.5 m away. At 60 m the only effect is that a side wall 56 to

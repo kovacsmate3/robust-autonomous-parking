@@ -13,8 +13,10 @@ observation:
     cos_h: 1
     sin_h: 1
   normalize: false
-  # LiDAR distances to walls, parked vehicles and trees, appended to `observation`
-  proximity: {cells: 16, maximum_range: 60}
+  # LiDAR distances to walls, parked vehicles and trees, appended to `observation`. The rays turn
+  # with the car and measure from its outline; 20 m keeps resolution where it matters. Runs
+  # before the ego-frame LiDAR used {cells: 16, maximum_range: 60} in the world frame.
+  proximity: {cells: 16, maximum_range: 20, ego_frame: true}
 
 action:
   type: ContinuousAction  # [acceleration, steering], each in [-1, 1]

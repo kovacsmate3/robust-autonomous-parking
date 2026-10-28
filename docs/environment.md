@@ -129,6 +129,61 @@ observation:
 - The demonstration environment (`docs/human-demonstrations.md`) uses this observation with
   16 rays and a 60 m range.
 
+### Sensor noise (opt-in)
+
+`observation_noise` adds Gaussian noise to the car's own state as the policy sees it. Its value
+is the standard deviation as a fraction of each feature's scale. The default 0 keeps the
+observation exact and draws nothing from `np_random`, so the environment stays `parking-v0`.
+Like the randomization keys, it is read with `config.get` and is absent from `env.config`
+unless set.
+
+```python
+env = RobustParkingEnv({"observation_noise": 0.02})
+```
+
+```bash
+uv run poe evaluate --run results/models/sac-her-seed0 --set observation_noise=0.02 \
+  --output results/models/sac-her-seed0/evaluation-noise-0.02
+```
+
+- **Noisy:** `observation` and `achieved_goal`, plus the LiDAR distances of
+  `observation.proximity`. **Exact:** `desired_goal`, since the target spot is given, not
+  measured.
+- The car's state gets one draw per step, added to both `observation` and `achieved_goal`, so
+  the two stay equal as in `parking-v0`. They are one reading of one sensor; two independent
+  draws would let the policy average the noise away.
+- Each LiDAR distance gets its own draw and is then clipped to `[0, 1]`, so a ray never reads
+  below 0 or beyond its range and the observation stays in the observation space.
+- The noise is drawn afresh on every `reset` and `step`, independently between steps: no bias
+  and no drift.
+- It comes from `env.np_random` after the scene is built, so `reset(seed=...)` reproduces the
+  noise as well, and a test seed gives the same scenario at every noise level.
+- **Reward, success and metrics use the true state.** HighwayEnv computes the reward,
+  termination and `info["is_success"]` from a separate internal observation
+  (`observation_type_parking`), which gets no noise, and `poe evaluate` measures the errors on
+  the vehicle itself. Only the policy's input changes.
+- When training with noise, HER relabels with the noisy `achieved_goal`, so the rewards it
+  recomputes with `compute_reward` are noisy too, although the step reward is not.
+
+**Why a fraction of the scale.** The policy sees every feature divided by its scale, so the
+value is the size of the noise in the units the network receives, the same for every input.
+One number then covers every feature, including any feature list or LiDAR range a config
+chooses, and a sweep has a single axis. In physical units:
+
+| `observation_noise` | `x`, `y` | `vx`, `vy` | Heading (about) | LiDAR distance, 60 m / 20 m range |
+| --- | --- | --- | --- | --- |
+| 0.01 | 1 m | 0.05 m/s | 0.6° | 0.6 m / 0.2 m |
+| 0.02 | 2 m | 0.1 m/s | 1.1° | 1.2 m / 0.4 m |
+| 0.05 | 5 m | 0.25 m/s | 2.9° | 3 m / 1 m |
+| 0.1 | 10 m | 0.5 m/s | 5.7° | 6 m / 2 m |
+
+Independent noise on `cos_h` and `sin_h` turns the heading by about `observation_noise`
+radians. A LiDAR distance gets `observation_noise` times `maximum_range`, whichever way the
+distances are computed. With HighwayEnv's scales the noise is largest on the position: at 0.01 the car is
+already misplaced by 1 m, against a 4 m wide spot and a 1.44 m success tolerance across it,
+while heading and speed are barely disturbed. A sweep over this key therefore mainly measures
+robustness to localization error.
+
 ## Action
 
 A `Box(-1, 1, (2,), float32)`:
@@ -328,7 +383,8 @@ Each planned feature has a natural place:
 | Reward variants | `compute_reward`, `_reward` |
 | Success and failure conditions | `_is_success`, `_is_terminated`, `_is_truncated` |
 | Random start poses, targets and obstacles; curriculum stages | `_create_vehicles`, `_create_road`, new keys in `default_config` |
-| LiDAR or proximity observations, sensor noise | the `observation` config and `define_spaces` |
+| LiDAR or proximity observations | the `observation` config and `define_spaces` |
+| Sensor noise | `reset` and `step`, on what they return |
 | Extra evaluation metrics | `_info` |
 
 Add each feature as a config key whose default leaves the behaviour unchanged, so that

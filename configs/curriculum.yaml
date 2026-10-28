@@ -1,0 +1,7 @@
+# Curriculum for `poe train --curriculum configs/curriculum.yaml` (#49). Each stage overrides
+# environment keys until the given fraction of total_timesteps; after the last stage training
+# continues on --env-config as written, which is also what evaluation uses. Changes take effect
+# from the next episode.
+stages:
+  - {until: 0.3, trees_count: 0}
+  - {until: 0.6, trees_count: 2}

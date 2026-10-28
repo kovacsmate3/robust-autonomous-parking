@@ -8,7 +8,7 @@ import yaml
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
 from autonomous_parking.evaluation.evaluate import evaluate
-from autonomous_parking.training.train import MODEL_FILE, RUN_FILE, train
+from autonomous_parking.training.train import MODEL_FILE, RUN_FILE, stage_config, train
 from autonomous_parking.utils.config import load_config
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
@@ -66,3 +66,33 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
 
     evaluate(run_dir, seeds=[100], output=tmp_path / "short", overrides={"duration": 1})
     assert pd.read_csv(tmp_path / "short" / "episodes.csv")["episode_length_steps"].le(5).all()
+
+
+def test_curriculum_overrides_keys_then_restores_the_environment(tmp_path: Path) -> None:
+    environment = load_config(CONFIGS / "environment.yaml") | {"duration": 4, "trees_count": 5}
+    stages = [{"until": 0.3, "trees_count": 0}, {"until": 0.6, "trees_count": 2}]
+    assert stage_config(stages, 0, environment) == {"trees_count": 0}
+    assert stage_config(stages, 1, environment) == {"trees_count": 2}
+    assert stage_config(stages, None, environment) == {"trees_count": 5}
+
+    env_config, curriculum = tmp_path / "environment.yaml", tmp_path / "curriculum.yaml"
+    env_config.write_text(yaml.safe_dump(environment), encoding="utf-8")
+    curriculum.write_text(yaml.safe_dump({"stages": stages}), encoding="utf-8")
+    settings = load_config(CONFIGS / "ppo.yaml")
+    settings["hyperparameters"] |= FAST["ppo"]
+    algo_config = tmp_path / "ppo.yaml"
+    algo_config.write_text(yaml.safe_dump(settings), encoding="utf-8")
+
+    run_dir = train(
+        "ppo",
+        seed=0,
+        env_config=env_config,
+        algo_config=algo_config,
+        timesteps=128,
+        results=tmp_path,
+        curriculum=curriculum,
+    )
+
+    run = load_config(run_dir / RUN_FILE)
+    assert run["curriculum"] == stages
+    assert run["environment"] == environment  # evaluation runs on the final environment

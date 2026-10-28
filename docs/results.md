@@ -286,9 +286,11 @@ uv run poe evaluate --run results/models/ppo-seed0
 | PPO seed 2 | 95% | 5% | 0% | 1.81 | 11.6 | 27.1 |
 | **PPO mean ± std** | **96.3 ± 2.3%** | **3.7 ± 2.3%** | **0.0%** | **1.77 ± 0.04** | **9.4 ± 3.1** | **27.5** |
 
-**Tuned PPO parks as reliably as SAC, and faster.** 96.3% is within the spread between seeds of
-SAC+HER (92.7 ± 3.2%). A successful episode takes about 18 steps (3.7 s), against SAC's 25 to
-30, and the car stops about 1.8 m and 9° from the spot centre, like SAC's.
+**By HighwayEnv's success check, tuned PPO parks as reliably as SAC, and faster.** 96.3% is
+within the spread between seeds of SAC+HER (92.7 ± 3.2%). A successful episode takes about 18
+steps (3.7 s), against SAC's 25 to 30, and ends about 1.8 m and 9° from the spot centre, like
+SAC's. But it ends without stopping: with a strict success check that requires a stop, PPO
+parks in none of the test episodes (see below).
 
 **But PPO uses 60 times more environment steps than SAC and DDPG** (3 000 000 against 50 000),
 so this is not the equal-budget comparison that SAC and DDPG have. PPO is on-policy: it uses
@@ -309,6 +311,33 @@ success of the 3M runs was still rising at the end:
 On the obstacle scene of #49 (`--set vehicles_count=10 --set trees_count=5`), without seeing
 the obstacles, these empty-lot models park in 66.3 ± 1.5% of episodes (33.7% collisions), like
 the empty-lot SAC+HER (65.3 ± 3.2%).
+
+### Strict success: the tuned PPO does not stop in the spot
+
+HighwayEnv's success check ignores speed, and the episode ends at the first step the goal term
+rises above -0.12. At that step the tuned PPO is driving at a median 8.9 to 10.1 m/s per seed
+(SAC+HER: 4.4 to 5.7 m/s), and none of its successful episodes has stopped (details in #54).
+With the opt-in strict check of #10, an episode only ends as a success once the car is also
+within 1 m and 10° of the spot centre and at most 0.5 m/s:
+
+```bash
+uv run poe evaluate --run results/models/ppo-seed0 --set success_position_tolerance=1.0 \
+  --set success_heading_tolerance_degrees=10 --set success_speed_tolerance=0.5 \
+  --output results/models/ppo-seed0/evaluation-strict
+```
+
+| Model (mean ± std of 3 seeds) | Success, HighwayEnv | Success, strict | Collision, strict | Timeout, strict |
+| --- | --- | --- | --- | --- |
+| PPO tuned, 3M steps | 96.3 ± 2.3% (99 / 95 / 95) | **0%** (0 / 0 / 0) | 99.7% | 0.3% |
+| SAC+HER, 50k steps | 89.3 ± 6.4% (82 / 92 / 94) | **53.3 ± 28.0%** (21 / 68 / 71) | 38.0% | 8.7% |
+
+The SAC+HER models here are local retrains with the same config and code (commit `8e60bf5`), not
+the release models of the SAC section, which park in 92.7% by HighwayEnv's check.
+
+Without the early end, PPO keeps driving at about 10 m/s and hits the wall behind the spot.
+SAC+HER often turns back and settles in the spot. **So the tuned PPO matches SAC+HER only by
+HighwayEnv's loose check; at parking and stopping, SAC+HER is far ahead.** #54 proposes the
+strict check as the headline metric and a reward that gives the car a reason to stop.
 
 ### Side note: tuned PPO retrained on the obstacle scene, 2M steps
 

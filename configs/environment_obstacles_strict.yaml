@@ -1,0 +1,70 @@
+# Strict obstacle scene (#49, #54): configs/environment_obstacles.yaml with an ego-frame LiDAR
+# of 20 m range, vx and vy weighted in the reward, and a strict success check: within 1 m,
+# 10 degrees and 0.5 m/s, facing either way. The #49 results in docs/results.md used
+# environment_obstacles.yaml; the "-ego-cur-strict" runs there used this scene with
+# success_reward: 2 (--set success_reward=2 reproduces it). Everything else is identical to
+# environment_obstacles.yaml. Keep the files in sync.
+# See docs/environment.md for what each setting means.
+
+observation:
+  type: KinematicsGoal
+  features:  # each feature and the scale it is divided by, in observation order
+    x: 100
+    y: 100
+    vx: 5
+    vy: 5
+    cos_h: 1
+    sin_h: 1
+  normalize: false
+  # LiDAR distances to walls, parked vehicles and trees, appended to `observation`. The rays turn
+  # with the car and measure from its outline; 20 m keeps resolution where it matters.
+  # environment_obstacles.yaml uses {cells: 16, maximum_range: 60} in the world frame.
+  proximity: {cells: 16, maximum_range: 20, ego_frame: true}
+
+action:
+  type: ContinuousAction  # [acceleration, steering], each in [-1, 1]
+  acceleration_range: [-5.0, 5.0]  # m/s^2
+  steering_range: [-0.7853981633974483, 0.7853981633974483]  # rad, +-45 degrees
+
+# Goal term of the reward: -(reward_weights . |achieved_goal - desired_goal|) ** 0.5
+# vx and vy are weighted too, so the reward teaches the agent to stop in the spot.
+reward_weights: [1, 0.3, 0.02, 0.02, 0.02, 0.02]
+success_goal_reward: 0.12  # success when the goal term is above -0.12
+# Added to the reward on a crash. -500 (used until #15) kept every algorithm from learning
+# to park; see "Reward" in docs/environment.md.
+collision_reward: -5
+# true: compute_reward also adds collision_reward when info["crashed"], so it matches the step
+# reward and HER relabelling keeps the penalty. The step reward is the same either way.
+collision_in_compute_reward: true
+# Reward variants (#12, #54); the defaults leave the reward unchanged. Success is still judged
+# on the goal term with reward_weights, so a variant only changes what the agent learns from.
+reward_heading_weight: null  # replaces the cos_h and sin_h weights in the reward
+# Added to the reward where the pose passes the success check below, i.e. on the step that
+# succeeds, and in compute_reward, so HER relabelling sees it. 0: no bonus, as in parking-v0.
+# Runs before #54 called this key reward_success_bonus, which still works but warns.
+success_reward: 0
+
+# Stricter success, on top of success_goal_reward.
+success_position_tolerance: 1.0  # m, distance from the spot centre
+success_heading_tolerance_degrees: 10  # degrees, absolute heading error
+success_speed_tolerance: 0.5  # m/s, absolute speed
+# true: parking facing out of the spot (backed in) counts too, in the reward and in success.
+reverse_parking: true
+
+simulation_frequency: 15  # Hz, physics steps
+policy_frequency: 5  # Hz, agent decisions (3 physics steps per action)
+duration: 100  # s of simulated time before the episode is truncated
+
+controlled_vehicles: 1
+vehicles_count: 10  # parked vehicles; 10 reproduces parking-parked-v0
+add_walls: true
+
+# Randomization (RobustParkingEnv only)
+random_start: false  # true: start anywhere in the lot instead of at (0, 0)
+vehicles_count_range: null  # [low, high]: draw the parked vehicles per episode; overrides vehicles_count
+trees_count: 5  # 2 m square static obstacles placed anywhere in the lot
+
+# Sensor noise (RobustParkingEnv only): standard deviation of Gaussian noise on the car's own
+# state and LiDAR distances as the policy sees them, as a fraction of each feature's scale
+# (0.01 = 1 m on x and y). 0 keeps them exact. Reward, success and metrics use the true state.
+observation_noise: 0

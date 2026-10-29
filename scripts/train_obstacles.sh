@@ -11,12 +11,13 @@
 # holds a few hundred MB of CUDA context, so keep JOBS around 6 on a 4 GB card.
 # ONLY="sac-her ddpg-her" trains a subset; TIMESTEPS=150000 SUFFIX=-150k gives longer runs their
 # own names (sac-her-obstacles-150k-seed0), so the 50k-step runs are kept.
-# CURRICULUM=configs/curriculum.yaml trains with fewer trees first; give it its own SUFFIX too.
+# CURRICULUM=configs/curriculum.yaml trains with fewer trees first, and
+# ENV_CONFIG=configs/environment_obstacles_strict.yaml on the strict scene; give each its own SUFFIX.
 # Smoke test: TIMESTEPS=600 EPISODES=2 RESULTS=/tmp/smoke scripts/train_obstacles.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-export ENV_CONFIG=configs/environment_obstacles.yaml
+export ENV_CONFIG=${ENV_CONFIG:-configs/environment_obstacles.yaml}
 export RESULTS=${RESULTS:-results} TIMESTEPS=${TIMESTEPS:-} EPISODES=${EPISODES:-100}
 export SUFFIX=${SUFFIX:-} CURRICULUM=${CURRICULUM:-}
 ONLY=${ONLY:-}

@@ -328,9 +328,12 @@ Watching these models showed many "successes" that were not parked: up to 4.6 m 
 centre, and at 11 to 14 km/h (median, seed 0; up to 29 km/h), since success ignored speed and
 the episode ended before the car hit anything. Cars that backed in were rejected, and many
 timeouts stopped on the line next to the right spot, at a goal term just below the threshold,
-because reaching it earned nothing extra. `configs/environment_obstacles.yaml` now requires
-1 m, 10 degrees and 0.5 m/s, accepts either heading (`reverse_parking`), adds `success_reward: 2`
-and weights `vx`/`vy` 0.02 in the reward. Commit `b6cf776`, with the curriculum.
+because reaching it earned nothing extra. The scene of these runs requires 1 m, 10 degrees and
+0.5 m/s, accepts either heading (`reverse_parking`), adds `success_reward: 2` and weights
+`vx`/`vy` 0.02 in the reward. Commit `b6cf776`, with the curriculum. It is now
+`configs/environment_obstacles_strict.yaml`, which keeps `success_reward: 0` (see the reward
+variants of #12); `--set success_reward=2` reproduces these runs. `environment_obstacles.yaml`
+is unchanged, so the results above still reproduce.
 
 ```bash
 CURRICULUM=configs/curriculum.yaml SUFFIX=-ego-cur-strict scripts/train_obstacles.sh --gpu

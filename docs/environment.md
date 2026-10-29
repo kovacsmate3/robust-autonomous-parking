@@ -121,7 +121,7 @@ observation:
   the wall ahead along `+x` reads `34.5 / 60` and the one along `+y` reads `20.5 / 60`.
 - `achieved_goal` and `desired_goal` are unchanged, and so are rewards and success, which
   HighwayEnv computes from a separate observation. HER still works.
-- With `ego_frame: true` (used by `configs/environment_obstacles.yaml`, with a 20 m range),
+- With `ego_frame: true` (used by `configs/environment_obstacles_strict.yaml`, with a 20 m range),
   ray `i` points at `i * 360 / cells` degrees from the car's heading, so ray 0 looks straight
   ahead and ray `cells / 2` straight back, and each distance is measured from the car's outline
   (a 5 m by 2 m rectangle) instead of its centre, so 0 means touching. These distances are
@@ -336,7 +336,7 @@ off, so `RobustParkingEnv()` keeps the baseline above.
 - Termination and `info["is_success"]` both use this check, so a stricter success also keeps
   the episode running until the car really is parked.
 - A speed tolerance alone does not teach the agent to stop; give `vx` and `vy` a weight in
-  `reward_weights` as well, as `configs/environment_obstacles.yaml` does (0.02 each).
+  `reward_weights` as well, as `configs/environment_obstacles_strict.yaml` does (0.02 each).
 
 Two more keys change what parking earns and accepts:
 
@@ -345,8 +345,8 @@ Two more keys change what parking earns and accepts:
 | `success_reward` | `0` | Added to the reward for every pose that passes the success check, so on the step that succeeds. It is added in `compute_reward`, so HER's relabelled goals earn it too. |
 | `reverse_parking` | `false` | A car facing out of the spot (backed in) counts as well: the goal term takes the better of the goal heading and its opposite, and the heading tolerance is measured to the nearer of the two. |
 
-`configs/environment_obstacles.yaml` uses `success_reward: 2`, `reverse_parking: true` and
-tolerances of 1 m, 10 degrees and 0.5 m/s.
+`configs/environment_obstacles_strict.yaml` uses `reverse_parking: true` and tolerances of 1 m,
+10 degrees and 0.5 m/s, with `success_reward: 0`.
 - The values are chosen after the first runs
   ([#14](https://github.com/adorjannm/EIENAP9-project/issues/14)); `configs/environment.yaml`
   sets all three to `null` until then. For comparison, the human-demonstration benchmark uses

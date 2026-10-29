@@ -345,6 +345,28 @@ def test_obstacle_config_only_adds_obstacles_and_proximity() -> None:
         environment.close()
 
 
+def test_strict_obstacle_config_only_tightens_success_and_the_lidar() -> None:
+    obstacles = load_config(CONFIG_PATH.with_name("environment_obstacles.yaml"))
+    strict = load_config(CONFIG_PATH.with_name("environment_obstacles_strict.yaml"))
+    proximity = {"cells": 16, "maximum_range": 20, "ego_frame": True}
+    assert strict == {
+        **obstacles,
+        "observation": {**obstacles["observation"], "proximity": proximity},
+        "reward_weights": [1, 0.3, 0.02, 0.02, 0.02, 0.02],
+        "success_position_tolerance": 1.0,
+        "success_heading_tolerance_degrees": 10,
+        "success_speed_tolerance": 0.5,
+        "success_reward": 0,
+        "reverse_parking": True,
+    }
+    environment = RobustParkingEnv(strict)
+    try:
+        observation, _ = environment.reset(seed=0)
+        assert observation["observation"].shape == (6 + proximity["cells"],)
+    finally:
+        environment.close()
+
+
 def test_yaml_config_equals_upstream_parking_v0() -> None:
     environment = RobustParkingEnv(load_config(CONFIG_PATH))
     upstream = gym.make("parking-v0").unwrapped

@@ -39,7 +39,7 @@ reward_heading_weight: null  # replaces the cos_h and sin_h weights in the rewar
 success_reward: 0
 
 # Optional stricter success, on top of success_goal_reward; null leaves a check off.
-# Values are to be chosen after the first training runs (#14).
+# configs/environment_strict.yaml sets all three (#54).
 success_position_tolerance: null  # m, distance from the spot centre
 success_heading_tolerance_degrees: null  # degrees, absolute heading error
 success_speed_tolerance: null  # m/s, absolute speed

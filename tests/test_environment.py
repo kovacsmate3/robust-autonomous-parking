@@ -345,6 +345,20 @@ def test_obstacle_config_only_adds_obstacles_and_proximity() -> None:
         environment.close()
 
 
+def test_strict_config_only_tightens_success_and_weights_velocity() -> None:
+    config = load_config(CONFIG_PATH)
+    strict = load_config(CONFIG_PATH.with_name("environment_strict.yaml"))
+    assert strict == {
+        **config,
+        "reward_weights": [1, 0.3, 0.05, 0.05, 0.02, 0.02],
+        "success_position_tolerance": 1.0,
+        "success_heading_tolerance_degrees": 10,
+        "success_speed_tolerance": 0.5,
+        "success_reward": 0,
+        "reverse_parking": False,
+    }
+
+
 def test_strict_obstacle_config_only_tightens_success_and_the_lidar() -> None:
     obstacles = load_config(CONFIG_PATH.with_name("environment_obstacles.yaml"))
     strict = load_config(CONFIG_PATH.with_name("environment_obstacles_strict.yaml"))

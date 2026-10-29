@@ -1,11 +1,15 @@
 """Tests for the opt-in success tolerances of RobustParkingEnv (#10)."""
 
+from pathlib import Path
+
 import gymnasium as gym
 import numpy as np
 import pytest
 
 from autonomous_parking.environments import RobustParkingEnv
+from autonomous_parking.utils.config import load_config
 
+STRICT_CONFIG = Path(__file__).resolve().parents[1] / "configs" / "environment_strict.yaml"
 SCALES = np.array([100, 100, 5, 5, 1, 1])
 GOAL = np.array([0, 0, 0, 0, 1, 0]) / SCALES  # spot centre, heading 0, at rest
 
@@ -74,6 +78,24 @@ def test_info_and_termination_follow_the_success_check(config, parked) -> None:
 
         assert info["is_success"] == parked
         assert not info["crashed"]
+        assert environment._is_terminated() == parked
+    finally:
+        environment.close()
+
+
+@pytest.mark.parametrize(("speed", "parked"), [(3.0, False), (0.0, True)])
+def test_strict_scene_counts_the_car_as_parked_once_it_stops(speed, parked) -> None:
+    environment = RobustParkingEnv(load_config(STRICT_CONFIG))
+    try:
+        environment.reset(seed=0)
+        vehicle = environment.vehicle
+        vehicle.position, vehicle.heading = vehicle.goal.position, vehicle.goal.heading
+        vehicle.speed = speed
+        observation = environment.observation_type.observe()
+
+        info = environment._info(observation, np.zeros(2))
+
+        assert info["is_success"] == parked
         assert environment._is_terminated() == parked
     finally:
         environment.close()

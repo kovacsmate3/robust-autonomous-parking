@@ -15,6 +15,8 @@ START_AREA = np.array([30.0, 17.0])  # half-size [m]; any heading stays clear of
 START_CLEARANCE = 1.0  # m, smallest gap between a random start and any other vehicle
 GOAL_CORRIDOR_HALF_WIDTH = 4.0  # m, trees stay out of this strip from the goal to the aisle centre
 
+type Observation = dict[str, np.ndarray]
+
 
 class Tree(Obstacle):
     """A 2 m by 2 m static obstacle standing anywhere in the lot."""
@@ -34,8 +36,9 @@ class RobustParkingEnv(ParkingEnv):
       ``_is_truncated``
     * randomized start poses, targets and obstacles, and curriculum stages:
       ``_create_vehicles``, ``_create_road`` and new keys in ``default_config``
-    * LiDAR / proximity observations and sensor noise: the ``observation``
-      config and ``define_spaces``
+    * LiDAR / proximity observations: the ``observation`` config and
+      ``define_spaces``
+    * sensor noise on what the policy sees: ``reset`` and ``step``
     * extra evaluation metrics: ``_info``
 
     Two rules keep runs reproducible and the algorithms comparable:
@@ -62,6 +65,36 @@ class RobustParkingEnv(ParkingEnv):
                 raise ValueError("observation.proximity requires observation.type KinematicsGoal")
             self.observation_type = ProximityGoalObservation(self, **observation)
             self.observation_space = self.observation_type.space()
+
+    def reset(
+        self, *, seed: int | None = None, options: dict | None = None
+    ) -> tuple[Observation, dict]:
+        observation, info = super().reset(seed=seed, options=options)
+        return self._add_observation_noise(observation), info
+
+    def step(self, action: np.ndarray) -> tuple[Observation, float, bool, bool, dict]:
+        observation, reward, terminated, truncated, info = super().step(action)
+        return self._add_observation_noise(observation), reward, terminated, truncated, info
+
+    def _add_observation_noise(self, observation: Observation) -> Observation:
+        """Gaussian noise with standard deviation ``observation_noise`` on the car's own state.
+
+        The standard deviation is a fraction of each feature's scale. ``observation`` and
+        ``achieved_goal`` get the same draw, since they are one reading of the car's state; each
+        LiDAR distance gets its own and stays in [0, 1]. The goal stays exact. Reward and success
+        are unaffected: HighwayEnv computes them from its separate ``observation_type_parking``.
+        """
+        std = self.config.get("observation_noise", 0)
+        if not std:
+            return observation
+        state = observation["achieved_goal"]
+        state = state + self.np_random.normal(0.0, std, state.shape)
+        rays = observation["observation"][len(state) :]
+        rays = np.clip(rays + self.np_random.normal(0.0, std, rays.shape), 0.0, 1.0)
+        noisy = observation.copy()
+        noisy["observation"] = np.concatenate([state, rays])
+        noisy["achieved_goal"] = state
+        return noisy
 
     def compute_reward(
         self, achieved_goal: np.ndarray, desired_goal: np.ndarray, info: Any, p: float = 0.5

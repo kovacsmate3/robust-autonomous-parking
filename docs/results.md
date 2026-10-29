@@ -357,3 +357,91 @@ Unlike PPO with the default hyperparameters (0.3%), it parks, but no better than
 retraining: the empty-lot PPO models park on the same scene in 57.7% (2M) and 66.3% (3M) of
 episodes, and DDPG+HER retrained for 150 000 steps in 67.7%. Training success rose by only
 2 points over the last 400k steps (0.48 to 0.50), so more steps alone would probably add little.
+
+## Sensor-noise robustness (#19)
+
+The empty-lot models, evaluated with Gaussian noise on what the policy sees (`observation_noise`,
+see "Sensor noise" in `docs/environment.md`), without retraining. The noise level is the
+standard deviation as a fraction of each feature's scale: 0.01 means 1 m on `x` and `y`,
+0.05 m/s on `vx` and `vy` and about 0.6° of heading. The goal stays exact, and success,
+collisions and errors are measured on the true state. Every level plays the same 100
+`TEST_SEEDS`, so only the noise differs. SAC+HER, SAC, DDPG+HER and DDPG are the models of #15
+and #16 from the release; PPO is the tuned PPO of #48 (3 000 000 steps, commit `dfc112c`, PR
+[#53](https://github.com/adorjannm/EIENAP9-project/pull/53)). Commit `2652587`; the 75
+evaluations took about 28 minutes on the laptop, two at a time.
+
+```bash
+uv run poe evaluate --run results/models/sac-her-seed0 --set observation_noise=0.02 \
+  --output results/models/sac-her-seed0/evaluation-noise-0.02
+```
+
+Level 0 (`--set observation_noise=0`) reproduces every success, collision and timeout count of
+the sections above. All tables give the mean ± std of 3 seeds; the column headers give the
+position noise.
+
+Success:
+
+| Algorithm | 0 | 0.01 (1 m) | 0.02 (2 m) | 0.05 (5 m) | 0.1 (10 m) |
+| --- | --- | --- | --- | --- | --- |
+| SAC+HER | 92.7 ± 3.2% | 94.0 ± 2.6% | 80.3 ± 5.5% | 29.7 ± 1.5% | 10.7 ± 3.2% |
+| SAC | 91.3 ± 8.1% | 89.3 ± 4.6% | 73.3 ± 7.8% | 28.0 ± 1.0% | 6.3 ± 1.5% |
+| DDPG+HER | 75.0 ± 19.5% | 79.3 ± 14.7% | 64.3 ± 15.3% | 22.3 ± 7.1% | 7.0 ± 1.0% |
+| DDPG | 80.3 ± 5.5% | 80.0 ± 7.2% | 73.3 ± 13.3% | 32.3 ± 14.2% | 14.7 ± 5.1% |
+| PPO (#48) | 96.3 ± 2.3% | 85.7 ± 5.0% | 54.7 ± 3.1% | 17.0 ± 2.0% | 8.0 ± 2.0% |
+
+Collision:
+
+| Algorithm | 0 | 0.01 (1 m) | 0.02 (2 m) | 0.05 (5 m) | 0.1 (10 m) |
+| --- | --- | --- | --- | --- | --- |
+| SAC+HER | 5.7 ± 0.6% | 5.7 ± 2.1% | 17.7 ± 2.9% | 70.3 ± 1.5% | 89.3 ± 3.2% |
+| SAC | 7.3 ± 7.6% | 10.0 ± 4.4% | 25.3 ± 7.0% | 71.3 ± 1.5% | 93.7 ± 1.5% |
+| DDPG+HER | 14.0 ± 12.5% | 19.0 ± 14.1% | 33.3 ± 13.9% | 76.7 ± 7.0% | 93.0 ± 1.0% |
+| DDPG | 6.3 ± 4.2% | 12.7 ± 5.9% | 21.0 ± 6.9% | 63.3 ± 12.7% | 84.3 ± 5.8% |
+| PPO (#48) | 3.7 ± 2.3% | 14.3 ± 5.0% | 45.3 ± 3.1% | 83.0 ± 2.0% | 92.0 ± 2.0% |
+
+The rest are timeouts: at most 7.3% at any level above 0, and none for PPO.
+
+Final position error (m):
+
+| Algorithm | 0 | 0.01 (1 m) | 0.02 (2 m) | 0.05 (5 m) | 0.1 (10 m) |
+| --- | --- | --- | --- | --- | --- |
+| SAC+HER | 1.93 ± 0.08 | 1.75 ± 0.11 | 2.03 ± 0.13 | 4.12 ± 0.17 | 6.59 ± 0.42 |
+| SAC | 1.80 ± 0.11 | 1.75 ± 0.03 | 2.23 ± 0.37 | 4.60 ± 0.57 | 7.47 ± 1.45 |
+| DDPG+HER | 2.55 ± 0.25 | 2.25 ± 0.40 | 2.57 ± 0.56 | 5.07 ± 1.08 | 7.99 ± 0.57 |
+| DDPG | 2.10 ± 0.19 | 2.20 ± 0.30 | 2.36 ± 0.33 | 4.27 ± 0.89 | 7.17 ± 0.60 |
+| PPO (#48) | 1.77 ± 0.04 | 1.78 ± 0.09 | 2.63 ± 0.14 | 4.45 ± 0.16 | 9.08 ± 0.79 |
+
+Final heading error (°):
+
+| Algorithm | 0 | 0.01 (1 m) | 0.02 (2 m) | 0.05 (5 m) | 0.1 (10 m) |
+| --- | --- | --- | --- | --- | --- |
+| SAC+HER | 8.3 ± 1.1 | 8.7 ± 0.3 | 8.7 ± 1.1 | 16.9 ± 1.7 | 27.4 ± 4.9 |
+| SAC | 10.5 ± 1.9 | 10.6 ± 2.3 | 10.9 ± 2.2 | 19.4 ± 3.2 | 29.8 ± 10.1 |
+| DDPG+HER | 10.7 ± 3.2 | 10.1 ± 4.0 | 11.7 ± 4.9 | 22.3 ± 3.7 | 32.9 ± 2.4 |
+| DDPG | 10.5 ± 0.1 | 11.2 ± 1.9 | 12.8 ± 1.9 | 18.2 ± 3.0 | 29.3 ± 1.7 |
+| PPO (#48) | 9.4 ± 3.1 | 10.5 ± 2.9 | 12.5 ± 1.7 | 20.5 ± 2.7 | 37.1 ± 4.9 |
+
+**Up to 1 m of position noise costs SAC and DDPG nothing, but tuned PPO 10 points.** At 0.01
+the four off-policy variants stay within their spread between seeds, while PPO falls from the
+best success rate (96.3%) to 85.7%. At 0.02 PPO is the worst (54.7%) and SAC+HER the best
+(80.3%).
+
+**From 2 m on, every algorithm degrades, and it fails by crashing.** At 0.05 success is 17 to
+32%, at 0.1 it is 6 to 15%. No algorithm is clearly more robust there: DDPG's lead at 0.05
+(32.3 ± 14.2%) is within its spread. The crashed episodes end a median of 4.0 to 4.8 m from
+the spot centre (SAC+HER, DDPG and PPO at 0.02 and 0.05), after 22 to 29 steps, about as long
+as a clean park takes. That places them at the wall 7 m behind the spot centre, the only
+obstacle that close in the empty lot: the cars reach their spot, miss the success tolerance
+and drive on into the wall.
+
+**A little noise un-sticks DDPG.** Its timeouts fall with noise: DDPG+HER seed 0 times out in
+27% of the noise-free episodes and in 5% at 0.01, and parks in 74% instead of 60%. Those
+timeouts were stalls that a small disturbance breaks.
+
+**HER makes no clear difference.** SAC+HER is 2 to 7 points ahead of SAC at every level above 0,
+and DDPG+HER 8 to 10 points behind DDPG from 0.02 on. So HER helps SAC slightly and hurts DDPG
+slightly, but with 3 seeds neither gap is clearly larger than the spread between seeds.
+
+1 m of position noise is the most these policies tolerate, and PPO already suffers at 1 m. That
+is two thirds of the 1.44 m success tolerance across the spot. Training with noise (the optional part of #19) and
+noise on the LiDAR of the obstacle models are not done yet.

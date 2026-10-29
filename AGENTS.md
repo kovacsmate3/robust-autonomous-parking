@@ -46,8 +46,8 @@ versions between runs that will be compared.
   `autonomous_parking.environments`. Its docstring lists the override points: rewards
   (`compute_reward`/`_reward`), success and termination (`_is_success`/`_is_terminated`/
   `_is_truncated`), randomization and curriculum (`_create_vehicles`/`_create_road` + new
-  `default_config` keys), observations and noise (`observation` config/`define_spaces`),
-  metrics (`_info`).
+  `default_config` keys), observations (`observation` config/`define_spaces`), sensor noise
+  (`reset`/`step`), metrics (`_info`).
 - **`RobustParkingEnv()` with no config must stay identical to `parking-v0`.** Tests check
   this. Every new feature is an opt-in config key whose default leaves the baseline unchanged.
 - `configs/environment.yaml` holds environment settings only (HighwayEnv config keys, written
@@ -70,6 +70,8 @@ versions between runs that will be compared.
 - Observation: goal-conditioned `Dict` (`observation`, `achieved_goal`, `desired_goal`), each 6
   features `[x, y, vx, vy, cos_h, sin_h]` scaled by `[100, 100, 5, 5, 1, 1]`. Walls, parked
   cars and trees are **not** observed unless the opt-in `observation.proximity` is set (#9). Bounds are infinite.
+  The opt-in `observation_noise` (#19) adds Gaussian noise, a fraction of each feature's
+  scale, to the car's state and LiDAR as the policy sees them; reward and success use the true state.
 - Action: `Box(-1, 1, (2,))` = [acceleration ±5 m/s², steering ±45°]. Policy runs at 5 Hz,
   physics at 15 Hz.
 - Reward: `-(w · |achieved - desired|) ** 0.5` with `w = [1, 0.3, 0, 0, 0.02, 0.02]`, plus

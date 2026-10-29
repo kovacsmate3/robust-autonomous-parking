@@ -25,6 +25,8 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
     environment = load_config(CONFIGS / "environment.yaml") | {"duration": 4}
     settings = load_config(CONFIGS / f"{algo}.yaml")
     settings["hyperparameters"] |= FAST[algo]
+    if algo == "ppo":
+        settings["n_envs"] = 2  # also covers training on parallel environments
     env_config, algo_config = tmp_path / "environment.yaml", tmp_path / f"{algo}.yaml"
     env_config.write_text(yaml.safe_dump(environment, sort_keys=False), encoding="utf-8")
     algo_config.write_text(yaml.safe_dump(settings), encoding="utf-8")
@@ -44,6 +46,7 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
     assert run["algorithm_config"] == settings
     assert run["commit"]
     assert (run_dir / MODEL_FILE).exists()
+    assert len(list(run_dir.glob("*.monitor.csv"))) == settings.get("n_envs", 1)
     (log_dir,) = (tmp_path / "logs").iterdir()
     events = EventAccumulator(str(log_dir))
     events.Reload()
@@ -63,6 +66,16 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
 
     evaluate(run_dir, seeds=[100, 101], output=tmp_path / "again")
     pd.testing.assert_frame_equal(episodes, pd.read_csv(tmp_path / "again" / "episodes.csv"))
+
+    # An override reaches the environment, gets its own directory and leaves the run unchanged.
+    evaluate(run_dir, seeds=[100, 101], overrides={"duration": 1})
+    shorter = run_dir / "evaluation-duration=1"
+    assert pd.read_csv(shorter / "episodes.csv")["episode_length_steps"].le(5).all()
+    assert pd.read_csv(shorter / "summary.csv")["duration"].tolist() == [1]
+    pd.testing.assert_frame_equal(episodes, pd.read_csv(run_dir / "evaluation" / "episodes.csv"))
+    assert load_config(run_dir / RUN_FILE)["environment"] == environment
+    with pytest.raises(ValueError, match="vehicle_count"):
+        evaluate(run_dir, seeds=[100], overrides={"vehicle_count": 10})
 
     evaluate(run_dir, seeds=[100], output=tmp_path / "short", overrides={"duration": 1})
     assert pd.read_csv(tmp_path / "short" / "episodes.csv")["episode_length_steps"].le(5).all()

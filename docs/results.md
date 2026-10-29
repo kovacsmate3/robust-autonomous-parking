@@ -217,7 +217,8 @@ averaged per 10k steps:
 
 HER more than doubles training success for both SAC and DDPG, and only takes off after 20 to
 30k steps. SAC+HER swings between blocks per seed (0.32 then 0.21 for seed 0), which is why its
-test results range from 0% to 50%. PPO does not learn in 200 000 steps, as in the empty lot.
+test results range from 0% to 50%. PPO does not learn in 200 000 steps, as in the empty lot
+(SB3's default hyperparameters; see [Tuned PPO (#48)](#tuned-ppo-48) for PPO that parks).
 The next step is a longer budget for SAC+HER and DDPG+HER:
 
 ```bash
@@ -262,6 +263,100 @@ parks in 67.7% of episodes against 49.3% for the empty-lot DDPG+HER, with fewer 
 The learning rate (1e-3) and `tau` (0.05) from HighwayEnv's example are the first suspects (#52).
 DDPG+HER, with the same values, did not collapse. Training levels off at about 75 to 80%, so
 more steps would add little.
+
+## Tuned PPO (#48)
+
+`configs/ppo.yaml` with the hyperparameters of a known-good SB3 PPO parking setup
+([MKatrodiya/Automatic-Parking](https://github.com/MKatrodiya/Automatic-Parking)): learning rate
+1e-3, rollouts of 1920 steps in each of 8 parallel environments (`n_envs`), batch size 64,
+5 epochs, `gamma` 0.95, `ent_coef` 0.005. Unchanged `configs/environment.yaml`
+(`collision_reward: -5`), 3 000 000 steps, commit `dfc112c` with `--timesteps 3000000`, which is
+now the default in `configs/ppo.yaml`. Two runs in parallel on a 20-thread laptop CPU took 2 to
+2.75 hours each.
+
+```bash
+uv run poe train --algo ppo --seed 0   # and --seed 1, --seed 2
+uv run poe evaluate --run results/models/ppo-seed0
+```
+
+| Run | Success | Collision | Timeout | Position error (m) | Heading error (°) | Path length (m) |
+| --- | --- | --- | --- | --- | --- | --- |
+| PPO seed 0 | 99% | 1% | 0% | 1.72 | 5.8 | 28.2 |
+| PPO seed 1 | 95% | 5% | 0% | 1.78 | 10.8 | 27.2 |
+| PPO seed 2 | 95% | 5% | 0% | 1.81 | 11.6 | 27.1 |
+| **PPO mean ± std** | **96.3 ± 2.3%** | **3.7 ± 2.3%** | **0.0%** | **1.77 ± 0.04** | **9.4 ± 3.1** | **27.5** |
+
+**By HighwayEnv's success check, tuned PPO parks as reliably as SAC, and faster.** 96.3% is
+within the spread between seeds of SAC+HER (92.7 ± 3.2%). A successful episode takes about 18
+steps (3.7 s), against SAC's 25 to 30, and ends about 1.8 m and 9° from the spot centre, like
+SAC's. But it ends without stopping: with a strict success check that requires a stop, PPO
+parks in none of the test episodes (see below).
+
+**But PPO uses 60 times more environment steps than SAC and DDPG** (3 000 000 against 50 000),
+so this is not the equal-budget comparison that SAC and DDPG have. PPO is on-policy: it uses
+each step for 5 epochs and discards it, while SAC and DDPG replay every step from their buffers.
+In its first 200 000 steps PPO's training success is about 1%. Measured in wall-clock time the
+budgets are closer: 2 to 2.75 hours per PPO run here, two at a time, against about 2 to 4 hours
+for the SAC and DDPG runs above, six at a time on another machine.
+
+**2 000 000 steps were not enough.** Three separate runs with the same hyperparameters and
+2 000 000 steps (seed 0 at commit `4167237`, seeds 1 and 2 at `dfc112c`) parked in 94%, 67% and
+74% of test episodes (78.3 ± 14.0%), with 21.7% collisions, 2.72 m and 22.6° error. Training
+success of the 3M runs was still rising at the end:
+
+| Steps | 0–0.5M | 0.5–1M | 1–1.5M | 1.5–2M | 2–2.5M | 2.5–3M |
+| --- | --- | --- | --- | --- | --- | --- |
+| Training success (mean of 3 seeds) | 0.07 | 0.44 | 0.63 | 0.72 | 0.80 | 0.87 |
+
+On the obstacle scene of #49 (`--set vehicles_count=10 --set trees_count=5`), without seeing
+the obstacles, these empty-lot models park in 66.3 ± 1.5% of episodes (33.7% collisions), like
+the empty-lot SAC+HER (65.3 ± 3.2%).
+
+### Strict success: the tuned PPO does not stop in the spot
+
+HighwayEnv's success check ignores speed, and the episode ends at the first step the goal term
+rises above -0.12. At that step the tuned PPO is driving at a median 8.9 to 10.1 m/s per seed
+(SAC+HER: 4.4 to 5.7 m/s), and none of its successful episodes has stopped (details in #54).
+With the opt-in strict check of #10, an episode only ends as a success once the car is also
+within 1 m and 10° of the spot centre and at most 0.5 m/s:
+
+```bash
+uv run poe evaluate --run results/models/ppo-seed0 --set success_position_tolerance=1.0 \
+  --set success_heading_tolerance_degrees=10 --set success_speed_tolerance=0.5 \
+  --output results/models/ppo-seed0/evaluation-strict
+```
+
+| Model (mean ± std of 3 seeds) | Success, HighwayEnv | Success, strict | Collision, strict | Timeout, strict |
+| --- | --- | --- | --- | --- |
+| PPO tuned, 3M steps | 96.3 ± 2.3% (99 / 95 / 95) | **0%** (0 / 0 / 0) | 99.7% | 0.3% |
+| SAC+HER, 50k steps | 89.3 ± 6.4% (82 / 92 / 94) | **53.3 ± 28.0%** (21 / 68 / 71) | 38.0% | 8.7% |
+
+The SAC+HER models here are local retrains with the same config and code (commit `8e60bf5`), not
+the release models of the SAC section, which park in 92.7% by HighwayEnv's check.
+
+Without the early end, PPO keeps driving at about 10 m/s and hits the wall behind the spot.
+SAC+HER often turns back and settles in the spot. **So the tuned PPO matches SAC+HER only by
+HighwayEnv's loose check; at parking and stopping, SAC+HER is far ahead.** #54 proposes the
+strict check as the headline metric and a reward that gives the car a reason to stop.
+
+### Side note: tuned PPO retrained on the obstacle scene, 2M steps
+
+Before the budget was settled, the tuned PPO was also trained on
+`configs/environment_obstacles.yaml` for 2 000 000 steps, commit `dfc112c`, two runs at a time
+on the same laptop, 4.3 to 4.7 hours each. They are below the 3M budget, so they are not a final
+result for #49.
+
+| Run | Success | Collision | Timeout | Position error (m) | Heading error (°) | Path length (m) |
+| --- | --- | --- | --- | --- | --- | --- |
+| PPO seed 0 | 49% | 51% | 0% | 7.50 | 34.4 | 21.0 |
+| PPO seed 1 | 60% | 40% | 0% | 7.78 | 34.7 | 21.2 |
+| PPO seed 2 | 60% | 40% | 0% | 6.70 | 36.8 | 20.9 |
+| **PPO mean ± std** | **56.3 ± 6.4%** | **43.7 ± 6.4%** | **0.0%** | **7.33 ± 0.56** | **35.3 ± 1.3** | **21.0** |
+
+Unlike PPO with the default hyperparameters (0.3%), it parks, but no better than not
+retraining: the empty-lot PPO models park on the same scene in 57.7% (2M) and 66.3% (3M) of
+episodes, and DDPG+HER retrained for 150 000 steps in 67.7%. Training success rose by only
+2 points over the last 400k steps (0.48 to 0.50), so more steps alone would probably add little.
 
 ## Sensor-noise robustness (#19)
 

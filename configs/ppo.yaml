@@ -1,18 +1,21 @@
 # PPO settings for `poe train --algo ppo`. `hyperparameters` are passed to
-# stable_baselines3.PPO as keyword arguments. The values are the SB3 2.9.0
-# defaults, written out so that runs do not change if those defaults do.
-# Baseline results (#14) are in docs/results.md. The environment comes from environment.yaml.
+# stable_baselines3.PPO as keyword arguments. They follow a known-good SB3 PPO parking setup
+# (github.com/MKatrodiya/Automatic-Parking); SB3's defaults learned to crash instead of park
+# (#14, #48). The environment comes from environment.yaml.
+# scripts/train_obstacles.sh reads this file too, so each of its PPO runs also takes 3M steps
+# in 8 processes; on the obstacle scene, which steps about 6x slower, that is many hours.
 
-total_timesteps: 200000
+total_timesteps: 3000000  # 3 seeds parked in 96% of test episodes at 3M, 78% at 2M (#48)
 policy: MultiInputPolicy
+n_envs: 8  # environments stepped in parallel; each rollout is n_envs x n_steps
 hyperparameters:
-  learning_rate: 0.0003
-  n_steps: 2048
+  learning_rate: 0.001
+  n_steps: 1920
   batch_size: 64
-  n_epochs: 10
-  gamma: 0.99
+  n_epochs: 5
+  gamma: 0.95
   gae_lambda: 0.95
   clip_range: 0.2
-  ent_coef: 0.0
+  ent_coef: 0.005
   vf_coef: 0.5
   max_grad_norm: 0.5

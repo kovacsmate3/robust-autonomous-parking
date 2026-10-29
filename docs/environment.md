@@ -184,8 +184,9 @@ w      = [1, 0.3, 0, 0, 0.02, 0.02]
 - `collision_reward` is added on the step in which the car has crashed. A crash ends the
   episode, so it is paid once. It is -5 in `parking-v0`, in `RobustParkingEnv()` with no
   config and in `configs/environment.yaml`, the config we train with (see below).
-- There is no success bonus. Reaching the goal is rewarded only by ending the stream of
-  negative goal terms.
+- There is no success bonus by default. Reaching the goal is rewarded only by ending the stream
+  of negative goal terms, which near the goal is worth little (at -0.14 per step and
+  gamma 0.95, about 2.8). The opt-in `success_reward` (below) adds a bonus.
 
 `compute_reward(achieved_goal, desired_goal, info)` accepts batches, with one `info` dict per
 row. By default (and in `parking-v0`) it returns only the goal term, so the step reward equals
@@ -261,6 +262,18 @@ off, so `RobustParkingEnv()` keeps the baseline above.
   configured `observation`.
 - Termination and `info["is_success"]` both use this check, so a stricter success also keeps
   the episode running until the car really is parked.
+- A speed tolerance alone does not teach the agent to stop; give `vx` and `vy` a weight in
+  `reward_weights` as well, as `configs/environment_obstacles.yaml` does (0.02 each).
+
+Two more keys change what parking earns and accepts:
+
+| Key | Default | When set |
+| --- | --- | --- |
+| `success_reward` | `0` | Added to the reward for every pose that passes the success check, so on the step that succeeds. It is added in `compute_reward`, so HER's relabelled goals earn it too. |
+| `reverse_parking` | `false` | A car facing out of the spot (backed in) counts as well: the goal term takes the better of the goal heading and its opposite, and the heading tolerance is measured to the nearer of the two. |
+
+`configs/environment_obstacles.yaml` uses `success_reward: 2`, `reverse_parking: true` and
+tolerances of 1 m, 10 degrees and 0.5 m/s.
 - The values are chosen after the first runs
   ([#14](https://github.com/adorjannm/EIENAP9-project/issues/14)); `configs/environment.yaml`
   sets all three to `null` until then. For comparison, the human-demonstration benchmark uses

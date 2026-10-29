@@ -6,6 +6,9 @@ commit, environment config, algorithm config and any curriculum) and one trainin
 ``results/logs/<name>_<n>/``. ``n_envs`` in the algorithm config (default 1) steps that many
 environments in parallel processes. ``--set success_reward=5`` trains on a changed
 environment, which ``run.yaml`` records; ``--curriculum`` overrides keys stage by stage.
+``--init <run>`` fine-tunes that run's model instead of starting from scratch;
+``--checkpoint-every`` saves to ``<run>/checkpoints/``, so a crashed run can resume with
+``--init <checkpoint>.zip``.
 """
 
 import argparse
@@ -16,7 +19,7 @@ from typing import Any
 import numpy as np
 import yaml
 from stable_baselines3 import DDPG, PPO, SAC, HerReplayBuffer
-from stable_baselines3.common.callbacks import BaseCallback
+from stable_baselines3.common.callbacks import BaseCallback, CheckpointCallback
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.noise import NormalActionNoise
 from stable_baselines3.common.vec_env import SubprocVecEnv
@@ -85,8 +88,13 @@ def train(
     name: str | None = None,
     overrides: dict[str, Any] | None = None,
     curriculum: Path | None = None,
+    init: Path | None = None,
+    checkpoint_every: int | None = None,
 ) -> Path:
-    """Train one model and return its run directory."""
+    """Train one model and return its run directory.
+
+    ``init`` is a run directory or model file whose weights training starts from.
+    """
     overrides = overrides or {}
     environment = load_config(env_config)
     # HighwayEnv accepts any key, so a typo would otherwise train on the unchanged environment.
@@ -109,6 +117,8 @@ def train(
     }
     if stages:
         run["curriculum"] = stages
+    if init:
+        run["init"] = str(init)
     (run_dir / RUN_FILE).write_text(yaml.safe_dump(run, sort_keys=False), encoding="utf-8")
 
     n_envs = settings.get("n_envs", 1)
@@ -133,16 +143,24 @@ def train(
         # copy_info_dict hands info["crashed"] to compute_reward when goals are relabelled.
         kwargs["replay_buffer_class"] = HerReplayBuffer
         kwargs["replay_buffer_kwargs"] = {"copy_info_dict": True, **settings["her"]}
-    model = ALGORITHMS[algo](
-        settings["policy"],
-        env,
-        seed=seed,
-        tensorboard_log=str(results / "logs"),
-        verbose=1,
-        **kwargs,
-    )
-    callback = Curriculum(stages, environment, timesteps) if stages else None
-    model.learn(timesteps, callback=callback, tb_log_name=name)
+    common = {"seed": seed, "tensorboard_log": str(results / "logs"), "verbose": 1, **kwargs}
+    if init:
+        # The saved weights, with this run's environment and hyperparameters. The network shape
+        # comes from the saved model; SB3 rejects policy_kwargs that differ from the stored ones.
+        common.pop("policy_kwargs", None)
+        path = init / MODEL_FILE if init.is_dir() else init
+        model = ALGORITHMS[algo].load(path, env=env, **common)
+    else:
+        model = ALGORITHMS[algo](settings["policy"], env, **common)
+    callbacks = []
+    if stages:
+        callbacks.append(Curriculum(stages, environment, timesteps))
+    if checkpoint_every:
+        # save_freq counts vectorized steps, each of which is n_envs environment steps.
+        callbacks.append(
+            CheckpointCallback(max(checkpoint_every // n_envs, 1), str(run_dir / "checkpoints"))
+        )
+    model.learn(timesteps, callback=callbacks, tb_log_name=name)
     model.save(run_dir / MODEL_FILE)
     env.close()
     return run_dir
@@ -165,6 +183,8 @@ def main() -> None:
         help="override an environment config key (YAML value)",
     )
     parser.add_argument("--curriculum", type=Path, help="e.g. configs/curriculum.yaml")
+    parser.add_argument("--init", type=Path, help="run directory or model .zip to fine-tune")
+    parser.add_argument("--checkpoint-every", type=int, metavar="STEPS", help="save a checkpoint")
     args = parser.parse_args()
     overrides = {
         key: yaml.safe_load(value) for key, value in (item.split("=", 1) for item in args.set)
@@ -179,6 +199,8 @@ def main() -> None:
         name=args.name,
         overrides=overrides,
         curriculum=args.curriculum,
+        init=args.init,
+        checkpoint_every=args.checkpoint_every,
     )
     print(f"Saved run to {run_dir}")
 

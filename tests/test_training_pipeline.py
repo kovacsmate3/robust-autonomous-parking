@@ -81,6 +81,20 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
     evaluate(run_dir, seeds=[100], output=tmp_path / "short", overrides={"duration": 1})
     assert pd.read_csv(tmp_path / "short" / "episodes.csv")["episode_length_steps"].le(5).all()
 
+    tuned = train(
+        algo,
+        seed=3,
+        env_config=env_config,
+        algo_config=algo_config,
+        timesteps=200,
+        results=tmp_path,
+        name="tuned",
+        init=run_dir,
+        checkpoint_every=100,
+    )
+    assert load_config(tuned / RUN_FILE)["init"] == str(run_dir)
+    assert list((tuned / "checkpoints").glob("*.zip"))
+
 
 def test_train_rejects_unknown_environment_keys(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="succes_reward"):

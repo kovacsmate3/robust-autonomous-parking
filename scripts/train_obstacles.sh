@@ -10,7 +10,9 @@
 # goes to results/logs/<run>.log; the per-run summary is printed at the end. Every GPU process
 # holds a few hundred MB of CUDA context, so keep JOBS around 6 on a 4 GB card.
 # ONLY="sac-her ddpg-her" trains a subset; TIMESTEPS=150000 SUFFIX=-150k gives longer runs their
-# own names (sac-her-obstacles-150k-seed0), so the 50k-step runs are kept.
+# own names (sac-her-obstacles-150k-seed0), so the 50k-step runs are kept. Unless TIMESTEPS is
+# set, the PPO runs take PPO_TIMESTEPS (default 200000) steps: configs/ppo.yaml defaults to 3M
+# steps on 8 environments since #53, which is many hours on this scene.
 # CURRICULUM=configs/curriculum.yaml trains with fewer trees first, and
 # ENV_CONFIG=configs/environment_obstacles_strict.yaml on the strict scene; give each its own SUFFIX.
 # Smoke test: TIMESTEPS=600 EPISODES=2 RESULTS=/tmp/smoke scripts/train_obstacles.sh
@@ -19,7 +21,7 @@ cd "$(dirname "$0")/.."
 
 export ENV_CONFIG=${ENV_CONFIG:-configs/environment_obstacles.yaml}
 export RESULTS=${RESULTS:-results} TIMESTEPS=${TIMESTEPS:-} EPISODES=${EPISODES:-100}
-export SUFFIX=${SUFFIX:-} CURRICULUM=${CURRICULUM:-}
+export SUFFIX=${SUFFIX:-} CURRICULUM=${CURRICULUM:-} PPO_TIMESTEPS=${PPO_TIMESTEPS:-200000}
 ONLY=${ONLY:-}
 SEEDS=(0 1 2)
 CORES=$(nproc)
@@ -65,11 +67,15 @@ run() {
     echo "skip  $name (already trained)"
   else
     echo "start $name"
-    # SB3 trains on the GPU whenever torch sees one, so hide it from PPO.
-    if [[ $algo == ppo ]]; then export CUDA_VISIBLE_DEVICES=; fi
+    local timesteps=$TIMESTEPS
+    if [[ $algo == ppo ]]; then
+      # SB3 trains on the GPU whenever torch sees one, so hide it from PPO.
+      export CUDA_VISIBLE_DEVICES=
+      timesteps=${TIMESTEPS:-$PPO_TIMESTEPS}  # configs/ppo.yaml: 3M steps on 8 envs since #53
+    fi
     OMP_NUM_THREADS=$THREADS uv run poe train --algo "$algo" \
       --seed "$seed" --algo-config "$config" --env-config "$ENV_CONFIG" --name "$name" \
-      --results "$RESULTS" ${TIMESTEPS:+--timesteps "$TIMESTEPS"} \
+      --results "$RESULTS" ${timesteps:+--timesteps "$timesteps"} \
       ${CURRICULUM:+--curriculum "$CURRICULUM"} > "$log" 2>&1 \
       || { echo "FAIL  $name, see $log"; return 1; }
   fi

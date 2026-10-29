@@ -53,3 +53,8 @@ add_walls: true
 random_start: false  # true: start anywhere in the lot instead of at (0, 0)
 vehicles_count_range: null  # [low, high]: draw the parked vehicles per episode; overrides vehicles_count
 trees_count: 5  # 2 m square static obstacles placed anywhere in the lot
+
+# Sensor noise (RobustParkingEnv only): standard deviation of Gaussian noise on the car's own
+# state and LiDAR distances as the policy sees them, as a fraction of each feature's scale
+# (0.01 = 1 m on x and y). 0 keeps them exact. Reward, success and metrics use the true state.
+observation_noise: 0

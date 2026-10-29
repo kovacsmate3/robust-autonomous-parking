@@ -1,5 +1,6 @@
 """Parking environment for the project, built on HighwayEnv's ``ParkingEnv``."""
 
+import warnings
 from typing import Any
 
 import numpy as np
@@ -53,6 +54,14 @@ class RobustParkingEnv(ParkingEnv):
     ) -> None:
         if config is not None:
             config = expand_feature_scales(config)
+            if bonus := config.get("reward_success_bonus"):
+                # The name success_reward had in #12; runs trained before #54 record it.
+                warnings.warn(
+                    "reward_success_bonus is deprecated, use success_reward",
+                    FutureWarning,
+                    stacklevel=2,
+                )
+                config = {**config, "success_reward": config.get("success_reward") or bonus}
         # AbstractEnv.__init__ calls reset(), so any attribute that _reset()
         # relies on must be set before this call.
         super().__init__(config=config, render_mode=render_mode)
@@ -99,24 +108,23 @@ class RobustParkingEnv(ParkingEnv):
     def compute_reward(
         self, achieved_goal: np.ndarray, desired_goal: np.ndarray, info: Any, p: float = 0.5
     ) -> float | np.ndarray:
-        """Goal term with the opt-in reward variants (#12), plus ``collision_reward`` from
+        """Goal term with the opt-in reward variants (#12, #54): ``reward_heading_weight``,
+        ``success_reward`` where the pose counts as parked, and ``collision_reward`` from
         ``info["crashed"]`` if ``collision_in_compute_reward`` is set, so that HER relabelling
-        keeps the crash penalty.
+        keeps the bonus and the penalty.
 
         ``info`` is one dict, or one dict per row when called on a batch.
         """
-        goal = super().compute_reward(achieved_goal, desired_goal, info, p)
-        reward = goal
+        weights = None
         heading_weight = self.config.get("reward_heading_weight")
         if heading_weight is not None:
             features = self.config["observation"]["features"]
             weights = np.where(
                 np.isin(features, ["cos_h", "sin_h"]), heading_weight, self.config["reward_weights"]
             )
-            reward = -np.power(np.dot(np.abs(achieved_goal - desired_goal), weights), p)
-        bonus = self.config.get("reward_success_bonus", 0)
-        if bonus:
-            reward = reward + bonus * (goal > -self.config["success_goal_reward"])
+        reward = self._goal_term(achieved_goal, desired_goal, p, weights)
+        if success_reward := self.config.get("success_reward", 0):
+            reward = reward + success_reward * self._success_mask(achieved_goal, desired_goal)
         if not self.config.get("collision_in_compute_reward", False):
             return reward
         # _reward and _is_success pass {}, so the step reward still adds the penalty only once.
@@ -124,29 +132,57 @@ class RobustParkingEnv(ParkingEnv):
         crashed = np.array([step.get("crashed", False) for step in infos], dtype=float)
         return reward + self.config["collision_reward"] * crashed.reshape(np.shape(reward))
 
+    def _goal_term(
+        self,
+        achieved_goal: np.ndarray,
+        desired_goal: np.ndarray,
+        p: float = 0.5,
+        weights: np.ndarray | None = None,
+    ) -> float | np.ndarray:
+        """HighwayEnv's goal term ``-(weights . |achieved - desired|) ** p``, with
+        ``reward_weights`` unless given; with ``reverse_parking``, the better of both headings."""
+        weights = np.array(self.config["reward_weights"]) if weights is None else weights
+
+        def term(goal: np.ndarray) -> float | np.ndarray:
+            return -np.power(np.dot(np.abs(achieved_goal - goal), weights), p)
+
+        if not self.config.get("reverse_parking", False):
+            return term(desired_goal)
+        reversed_goal = np.array(desired_goal, dtype=float)
+        reversed_goal[..., 4:] *= -1  # cos_h and sin_h, the last two PARKING_OBS features
+        return np.maximum(term(desired_goal), term(reversed_goal))
+
     def _is_success(self, achieved_goal: np.ndarray, desired_goal: np.ndarray) -> bool:
-        """HighwayEnv's success, narrowed by any ``success_*_tolerance`` that is set."""
-        # The parent's goal term, so that the reward variants don't change what counts as parked.
-        goal = ParkingEnv.compute_reward(self, achieved_goal, desired_goal, {})
-        success = bool(goal > -self.config["success_goal_reward"])
+        return bool(self._success_mask(achieved_goal, desired_goal))
+
+    def _success_mask(self, achieved_goal: np.ndarray, desired_goal: np.ndarray) -> np.ndarray:
+        """HighwayEnv's success, narrowed by any ``success_*_tolerance`` that is set; per row.
+
+        Judged on the goal term with ``reward_weights``, so the reward variants never change
+        what counts as parked.
+        """
+        success = self._goal_term(achieved_goal, desired_goal) > -self.config["success_goal_reward"]
         position = self.config.get("success_position_tolerance")
         heading = self.config.get("success_heading_tolerance_degrees")
         speed = self.config.get("success_speed_tolerance")
-        if not success or (position is None and heading is None and speed is None):
+        if position is None and heading is None and speed is None:
             return success
         # HighwayEnv judges success on its fixed PARKING_OBS, not on the configured observation.
         parking_obs = self.PARKING_OBS["observation"]
-        features, scales = parking_obs["features"], parking_obs["scales"]
-        achieved = dict(zip(features, np.multiply(achieved_goal, scales), strict=True))
-        desired = dict(zip(features, np.multiply(desired_goal, scales), strict=True))
+        features, scales = parking_obs["features"], np.array(parking_obs["scales"])
+        achieved = dict(zip(features, np.moveaxis(achieved_goal * scales, -1, 0), strict=True))
+        desired = dict(zip(features, np.moveaxis(desired_goal * scales, -1, 0), strict=True))
         position_error = np.hypot(achieved["x"] - desired["x"], achieved["y"] - desired["y"])
         cross = achieved["sin_h"] * desired["cos_h"] - achieved["cos_h"] * desired["sin_h"]
         dot = achieved["cos_h"] * desired["cos_h"] + achieved["sin_h"] * desired["sin_h"]
-        heading_error = abs(np.degrees(np.arctan2(cross, dot)))
-        return bool(
-            (position is None or position_error <= position)
-            and (heading is None or heading_error <= heading)
-            and (speed is None or np.hypot(achieved["vx"], achieved["vy"]) <= speed)
+        heading_error = np.abs(np.degrees(np.arctan2(cross, dot)))
+        if self.config.get("reverse_parking", False):
+            heading_error = np.minimum(heading_error, 180 - heading_error)
+        return (
+            success
+            & (position is None or position_error <= position)
+            & (heading is None or heading_error <= heading)
+            & (speed is None or np.hypot(achieved["vx"], achieved["vy"]) <= speed)
         )
 
     def _create_vehicles(self) -> None:

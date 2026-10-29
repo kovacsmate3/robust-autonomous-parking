@@ -25,9 +25,7 @@ def drive_into_a_wall(environment: RobustParkingEnv) -> list[tuple[dict, float, 
     return steps
 
 
-@pytest.mark.parametrize(
-    "variant", [{}, {"reward_success_bonus": 5}, {"reward_heading_weight": 0.1}]
-)
+@pytest.mark.parametrize("variant", [{}, {"success_reward": 5}, {"reward_heading_weight": 0.1}])
 def test_compute_reward_matches_the_step_reward_including_the_crash(variant: dict) -> None:
     environment = RobustParkingEnv(load_config(CONFIG_PATH) | variant)
     try:
@@ -63,9 +61,9 @@ def test_compute_reward_ignores_crashes_by_default() -> None:
         environment.close()
 
 
-def test_success_bonus_is_paid_only_on_success() -> None:
+def test_success_reward_is_paid_only_on_success() -> None:
     config = load_config(CONFIG_PATH)
-    environment = RobustParkingEnv(config | {"reward_success_bonus": 5})
+    environment = RobustParkingEnv(config | {"success_reward": 5})
     baseline = RobustParkingEnv(config)
     try:
         observation, _ = environment.reset(seed=0)
@@ -81,6 +79,26 @@ def test_success_bonus_is_paid_only_on_success() -> None:
     finally:
         environment.close()
         baseline.close()
+
+
+def test_reward_success_bonus_is_a_deprecated_alias_of_success_reward() -> None:
+    config = load_config(CONFIG_PATH)
+    with pytest.warns(FutureWarning, match="success_reward"):
+        alias = RobustParkingEnv(config | {"reward_success_bonus": 5})
+    environment = RobustParkingEnv(config | {"success_reward": 5})
+    try:
+        observation, _ = alias.reset(seed=0)
+        desired = observation["desired_goal"]
+        achieved = np.stack([observation["achieved_goal"], desired])
+        targets, infos = np.stack([desired] * 2), [{}] * 2
+        np.testing.assert_allclose(
+            alias.compute_reward(achieved, targets, infos),
+            environment.compute_reward(achieved, targets, infos),
+        )
+        assert alias.config["success_reward"] == 5
+    finally:
+        alias.close()
+        environment.close()
 
 
 def test_heading_weight_changes_the_reward_but_not_success() -> None:

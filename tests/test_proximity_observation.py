@@ -98,3 +98,35 @@ def test_proximity_leaves_rewards_and_goals_unchanged() -> None:
     finally:
         baseline.close()
         environment.close()
+
+
+def make_ego_env(maximum_range: float = RANGE) -> RobustParkingEnv:
+    proximity = {"cells": CELLS, "maximum_range": maximum_range, "ego_frame": True}
+    return RobustParkingEnv({"observation": {**BASE_OBSERVATION, "proximity": proximity}})
+
+
+def test_ego_frame_rays_turn_with_the_car_and_start_at_its_outline() -> None:
+    environment = make_ego_env()
+    try:
+        environment.reset(seed=0)
+        environment.vehicle.heading = 0.0
+        environment.road.vehicles.append(Vehicle(environment.road, [10.0, 0.0]))
+        # Rear of the parked car at x = 7.5, front of ours at x = 2.5.
+        assert rays(environment)[0] * RANGE == pytest.approx(5.0)
+
+        environment.vehicle.heading = np.pi / 2  # ray 0 now points along +y, ray 4 along -x
+        distances = rays(environment) * RANGE
+        assert distances[0] == pytest.approx(20.5 - 2.5)  # wall face at y = 20.5
+        assert distances[CELLS // 4] == pytest.approx(34.5 - 1.0)  # half the car's width is 1 m
+    finally:
+        environment.close()
+
+
+def test_ego_frame_sees_a_wall_whose_centre_is_out_of_range() -> None:
+    environment = make_ego_env(maximum_range=20)
+    try:
+        environment.reset(seed=0)
+        environment.vehicle.position = np.array([22.0, 18.0])
+        assert rays(environment).min() < 1
+    finally:
+        environment.close()

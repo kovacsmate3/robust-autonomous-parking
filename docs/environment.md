@@ -106,6 +106,7 @@ observation:
   proximity:
     cells: 16          # number of rays
     maximum_range: 60  # m; a ray that hits nothing within this range reads 1
+    ego_frame: false   # optional; true: rays turn with the car and start at its outline
 ```
 
 - `observation` becomes `Box((6 + cells,), float64)`: the six features, then one distance per
@@ -120,7 +121,13 @@ observation:
   the wall ahead along `+x` reads `34.5 / 60` and the one along `+y` reads `20.5 / 60`.
 - `achieved_goal` and `desired_goal` are unchanged, and so are rewards and success, which
   HighwayEnv computes from a separate observation. HER still works.
-- **Keep `maximum_range` at 60 m.** HighwayEnv's `LidarObservation`, which computes the
+- With `ego_frame: true` (used by `configs/environment_obstacles_strict.yaml`, with a 20 m range),
+  ray `i` points at `i * 360 / cells` degrees from the car's heading, so ray 0 looks straight
+  ahead and ray `cells / 2` straight back, and each distance is measured from the car's outline
+  (a 5 m by 2 m rectangle) instead of its centre, so 0 means touching. These distances are
+  computed by `ray_box_distances`, not HighwayEnv, and see every obstacle the ray hits within
+  range, so the range can be short.
+- **Without `ego_frame`, keep `maximum_range` at 60 m.** HighwayEnv's `LidarObservation`, which computes the
   distances, skips any obstacle whose centre is beyond the range, even if part of it is
   closer. The walls are 70 m and 42 m long, so with a 20 m range a car at `(22, 18)` reads 1 on
   every ray although a wall is 2.5 m away. At 60 m the only effect is that a side wall 56 to
@@ -232,8 +239,9 @@ w      = [1, 0.3, 0, 0, 0.02, 0.02]
 - `collision_reward` is added on the step in which the car has crashed. A crash ends the
   episode, so it is paid once. It is -5 in `parking-v0`, in `RobustParkingEnv()` with no
   config and in `configs/environment.yaml`, the config we train with (see below).
-- There is no success bonus by default. Reaching the goal is rewarded only by ending the
-  stream of negative goal terms.
+- There is no success bonus by default. Reaching the goal is rewarded only by ending the stream
+  of negative goal terms, which near the goal is worth little (at -0.14 per step and
+  gamma 0.95, about 2.8). The opt-in `success_reward` (below) adds a bonus.
 
 `compute_reward(achieved_goal, desired_goal, info)` accepts batches, with one `info` dict per
 row. By default (and in `parking-v0`) it returns only the goal term, so the step reward equals
@@ -250,16 +258,15 @@ Two opt-in keys change the reward the agent learns from. Their defaults leave it
 Success is always judged on the goal term with `reward_weights`, so runs with different
 variants are compared on the same definition of parked.
 
-- `reward_success_bonus` (default 0) is added while the goal term is above
-  `-success_goal_reward`. Success ends the episode, so a real episode pays it once. HER's
-  relabelled transitions keep the stored `done` flag, though, so a car that stands at a
-  relabelled goal earns the bonus at every step (see `docs/results.md`).
+- `success_reward` (default 0) is added for every pose that passes the success check,
+  tolerances included; see [Stricter success](#stricter-success-success-reward-and-reverse-parking-opt-in)
+  for the details and its old name, `reward_success_bonus`.
 - `reward_heading_weight` (default null) replaces the `cos_h` and `sin_h` weights in the
   reward. With 0.1 instead of 0.02, a 10° heading error costs as much as 1.9 m of `x` error
   instead of 0.4 m.
 
 Both are part of `compute_reward`, so they stay valid when HER relabels goals. To train with
-one, pass it to `poe train`, e.g. `--set reward_success_bonus=5`.
+one, pass it to `poe train`, e.g. `--set success_reward=5`.
 
 How the pieces relate:
 
@@ -280,7 +287,8 @@ How the pieces relate:
   -500 crash returns, since each recording stores its own config.
 - **Stricter success does not change the reward.** The tolerances below only decide when an
   episode counts as parked and ends. Velocity has weight 0, so the reward gives no signal to
-  slow down; a speed tolerance makes success harder without telling the agent why.
+  slow down; a speed tolerance makes success harder without telling the agent why. The strict
+  configs of #54 therefore weight `vx` and `vy` as well.
 
 ## End of an episode
 
@@ -303,33 +311,57 @@ With the other errors at zero, this allows:
 Two consequences of this definition:
 
 - **Speed is ignored.** A car passing over the goal at 10 m/s counts as parked.
-- **Direction matters.** A car on the goal but facing the opposite way does not succeed.
+- **Direction matters.** A car on the goal but facing the opposite way does not succeed
+  (`reverse_parking` below lifts this).
 
 These tolerances are loose for a 4 m by 8 m spot.
 
-### Stricter success (opt-in)
+### Stricter success, success reward and reverse parking (opt-in)
 
-Three config keys narrow success further. Each defaults to `None`, which leaves that check
-off, so `RobustParkingEnv()` keeps the baseline above.
+Five config keys change when a pose counts as parked and what parking earns. Their defaults
+leave `RobustParkingEnv()` at the baseline above.
 
-| Key | Unit | Success requires |
+| Key | Default | When set |
 | --- | --- | --- |
-| `success_position_tolerance` | m | distance from the car centre to the spot centre ≤ value |
-| `success_heading_tolerance_degrees` | degrees | absolute heading error ≤ value |
-| `success_speed_tolerance` | m/s | absolute speed ≤ value |
+| `success_position_tolerance` | `null` | success also requires the distance from the car centre to the spot centre ≤ value, in m |
+| `success_heading_tolerance_degrees` | `null` | success also requires the absolute heading error ≤ value, in degrees |
+| `success_speed_tolerance` | `null` | success also requires the absolute speed ≤ value, in m/s |
+| `reverse_parking` | `false` | a car facing out of the spot (backed in) counts as well: the goal term takes the better of the goal heading and its opposite, and the heading error is measured to the nearer of the two |
+| `success_reward` | `0` | added to the reward for every pose that passes the success check, so on the step that succeeds |
 
-- The checks are added **on top of** the goal-term test, never instead of it, so success can
-  only get stricter: a loose tolerance never admits a pose the baseline rejects.
-- A value exactly at the tolerance counts as success.
+- The tolerances are added **on top of** the goal-term test, never instead of it, so success
+  can only get stricter: a loose tolerance never admits a pose the baseline rejects. A value
+  exactly at the tolerance counts as success.
 - The errors are computed from `achieved_goal` and `desired_goal` of HighwayEnv's internal
   goal observation (`ParkingEnv.PARKING_OBS`), which is fixed and independent of the
   configured `observation`.
 - Termination and `info["is_success"]` both use this check, so a stricter success also keeps
   the episode running until the car really is parked.
-- The values are chosen after the first runs
-  ([#14](https://github.com/adorjannm/EIENAP9-project/issues/14)); `configs/environment.yaml`
-  sets all three to `null` until then. For comparison, the human-demonstration benchmark uses
-  0.75 m, 10 degrees and 0.2 m/s, plus containment in the spot and a 1 s hold.
+- A speed tolerance alone does not teach the agent to stop; give `vx` and `vy` a weight in
+  `reward_weights` as well, as the strict configs below do.
+- `success_reward` is paid where the whole check passes, tolerances included, and is part of
+  `compute_reward`, so HER's relabelled goals earn it too. Success ends the episode, so a real
+  episode pays it once. HER's relabelled transitions keep the stored `done` flag, though, so a
+  car that stands at a relabelled goal earns the bonus at every step; with a bonus of 5,
+  SAC+HER parked less often (see `docs/results.md`). The key was called
+  `reward_success_bonus` in #12; that name is still accepted, with a warning, and means the
+  same, so the three `sac-her-success-bonus` runs evaluate unchanged. `reward_heading_weight`
+  never enters the success check.
+- `reverse_parking` changes the reward and the success check together, so a run with it is
+  judged on a different definition of parked than a run without.
+
+Two configs set the strict check, for the strict-success experiments of
+[#54](https://github.com/adorjannm/EIENAP9-project/issues/54):
+
+| Config | Scene | Differences from its base |
+| --- | --- | --- |
+| `configs/environment_strict.yaml` | empty lot | `configs/environment.yaml` with tolerances of 1 m, 10 degrees and 0.5 m/s and `reward_weights: [1, 0.3, 0.05, 0.05, 0.02, 0.02]` |
+| `configs/environment_obstacles_strict.yaml` | 10 parked cars, 5 trees | `configs/environment_obstacles.yaml` with the same tolerances, `reverse_parking: true`, `reward_weights: [1, 0.3, 0.02, 0.02, 0.02, 0.02]` and an ego-frame LiDAR with a 20 m range |
+
+Both keep `success_reward: 0`; `poe train --set success_reward=2` adds the bonus.
+`configs/environment.yaml` and `configs/environment_obstacles.yaml` keep the baseline success,
+so the results recorded with them reproduce. For comparison, the human-demonstration benchmark
+uses 0.75 m, 10 degrees and 0.2 m/s, plus containment in the spot and a 1 s hold.
 
 ### Counting outcomes
 

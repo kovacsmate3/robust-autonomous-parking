@@ -360,5 +360,5 @@ timeouts show why: in 10 timeouts of SAC+HER seed 0 (40 test seeds) the car has 
 (median speed 0) and is straight and roughly centred (median 0.9 m across the spot), but
 1.6 m short of the spot centre along it. `reward_weights` gives that direction 0.3 against 1
 across, so stopping short costs almost nothing (goal term about -0.13) while the 1 m tolerance
-rejects it. The next run weights both directions equally (`reward_weights: [1, 1, 0.02, 0.02,
-0.02, 0.02]`) and raises `success_reward` to 5.
+rejects it. A proposed next step is to weight both directions equally (`reward_weights:
+[1, 1, 0.02, 0.02, 0.02, 0.02]`) and raise `success_reward` to 5.

@@ -4,7 +4,8 @@ Each run writes to ``results/models/<name>/``: the model, ``run.yaml`` (algorith
 commit, environment config and algorithm config) and one training ``Monitor`` CSV per
 environment. TensorBoard logs, including ``rollout/success_rate``, go to
 ``results/logs/<name>_<n>/``. ``n_envs`` in the algorithm config (default 1) steps that many
-environments in parallel processes.
+environments in parallel processes. ``--set reward_success_bonus=5`` trains on a changed
+environment, which ``run.yaml`` records.
 """
 
 import argparse
@@ -50,9 +51,15 @@ def train(
     timesteps: int | None = None,
     results: Path = Path("results"),
     name: str | None = None,
+    overrides: dict[str, Any] | None = None,
 ) -> Path:
     """Train one model and return its run directory."""
+    overrides = overrides or {}
     environment = load_config(env_config)
+    # HighwayEnv accepts any key, so a typo would otherwise train on the unchanged environment.
+    if unknown := sorted(overrides.keys() - environment.keys()):
+        raise ValueError(f"not in {env_config}: {', '.join(unknown)}")
+    environment |= overrides
     settings: dict[str, Any] = load_config(algo_config or Path("configs") / f"{algo}.yaml")
     timesteps = timesteps or settings["total_timesteps"]
     name = name or f"{algo}-seed{seed}"
@@ -111,7 +118,17 @@ def main() -> None:
     parser.add_argument("--timesteps", type=int, help="overrides total_timesteps")
     parser.add_argument("--name", help="run name (default: <algo>-seed<seed>)")
     parser.add_argument("--results", type=Path, default=Path("results"))
+    parser.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="override an environment config key (YAML value)",
+    )
     args = parser.parse_args()
+    overrides = {
+        key: yaml.safe_load(value) for key, value in (item.split("=", 1) for item in args.set)
+    }
     run_dir = train(
         args.algo,
         args.seed,
@@ -120,6 +137,7 @@ def main() -> None:
         timesteps=args.timesteps,
         results=args.results,
         name=args.name,
+        overrides=overrides,
     )
     print(f"Saved run to {run_dir}")
 

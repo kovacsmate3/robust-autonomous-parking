@@ -38,11 +38,12 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
         algo_config=algo_config,
         timesteps=200,
         results=tmp_path,
+        overrides={"reward_success_bonus": 5},
     )
 
     run = load_config(run_dir / RUN_FILE)
     assert (run["algorithm"], run["seed"]) == (algo, 3)
-    assert run["environment"] == environment
+    assert run["environment"] == environment | {"reward_success_bonus": 5}
     assert run["algorithm_config"] == settings
     assert run["commit"]
     assert (run_dir / MODEL_FILE).exists()
@@ -73,9 +74,21 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
     assert pd.read_csv(shorter / "episodes.csv")["episode_length_steps"].le(5).all()
     assert pd.read_csv(shorter / "summary.csv")["duration"].tolist() == [1]
     pd.testing.assert_frame_equal(episodes, pd.read_csv(run_dir / "evaluation" / "episodes.csv"))
-    assert load_config(run_dir / RUN_FILE)["environment"] == environment
+    assert load_config(run_dir / RUN_FILE) == run
     with pytest.raises(ValueError, match="vehicle_count"):
         evaluate(run_dir, seeds=[100], overrides={"vehicle_count": 10})
 
     evaluate(run_dir, seeds=[100], output=tmp_path / "short", overrides={"duration": 1})
     assert pd.read_csv(tmp_path / "short" / "episodes.csv")["episode_length_steps"].le(5).all()
+
+
+def test_train_rejects_unknown_environment_keys(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="reward_succes_bonus"):
+        train(
+            "sac",
+            seed=0,
+            env_config=CONFIGS / "environment.yaml",
+            overrides={"reward_succes_bonus": 5},
+            results=tmp_path,
+        )
+    assert not (tmp_path / "models").exists()

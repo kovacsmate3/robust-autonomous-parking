@@ -445,3 +445,84 @@ slightly, but with 3 seeds neither gap is clearly larger than the spread between
 1 m of position noise is the most these policies tolerate, and PPO already suffers at 1 m. That
 is two thirds of the 1.44 m success tolerance across the spot. Training with noise (the optional part of #19) and
 noise on the LiDAR of the obstacle models are not done yet.
+
+## Reward variants for SAC+HER (#12)
+
+SAC+HER with `configs/sac.yaml`, 50 000 steps, three seeds per variant, commit `cee71b1`. Each
+variant changes one key of `configs/environment.yaml` (see `docs/environment.md`):
+
+- **Success bonus:** `reward_success_bonus: 5`, added once the goal term is above -0.12.
+- **Heading weight:** `reward_heading_weight: 0.1` on `cos_h` and `sin_h` instead of 0.02.
+
+Every run judges success on the unchanged goal term, so the rates compare directly. The
+baseline is SAC+HER with the unchanged reward: the three #15 models above, plus the same seeds
+trained again with the same training code at commit `8e60bf5` (82%, 92% and 94%). Retraining a
+seed does not reproduce its model, so these six runs show how far runs spread with no change at
+all. The variants trained on a laptop CPU, two at a time, in about 2 hours each.
+
+```bash
+uv run poe train --algo sac --seed 0 --name sac-her-success-bonus-seed0 --set reward_success_bonus=5
+uv run poe train --algo sac --seed 0 --name sac-her-heading-seed0 --set reward_heading_weight=0.1
+uv run poe evaluate --run results/models/sac-her-heading-seed0
+```
+
+| Run | Success | Collision | Timeout | Position error (m) | Heading error (°) | Path length (m) | Episode length (steps) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Baseline mean ± std (6 runs)** | **91.0 ± 4.9%** | **7.7 ± 4.1%** | **1.3%** | **1.93 ± 0.06** | **8.3 ± 0.8** | **26.5** | **31** |
+| Success bonus seed 0 | 76% | 16% | 8% | 3.36 | 10.3 | 30.5 | 68 |
+| Success bonus seed 1 | 64% | 11% | 25% | 5.19 | 19.2 | 27.2 | 152 |
+| Success bonus seed 2 | 69% | 7% | 24% | 4.01 | 9.7 | 37.7 | 150 |
+| **Success bonus mean ± std** | **69.7 ± 6.0%** | **11.3 ± 4.5%** | **19.0%** | **4.19 ± 0.93** | **13.1 ± 5.3** | **31.8** | **124** |
+| Heading weight seed 0 | 84% | 16% | 0% | 2.36 | 9.3 | 26.1 | 20 |
+| Heading weight seed 1 | 95% | 3% | 2% | 2.10 | 6.2 | 27.7 | 31 |
+| Heading weight seed 2 | 84% | 13% | 3% | 3.70 | 9.8 | 26.0 | 38 |
+| **Heading weight mean ± std** | **87.7 ± 6.4%** | **10.7 ± 6.8%** | **1.7%** | **2.72 ± 0.86** | **8.4 ± 1.9** | **26.6** | **30** |
+
+Every model was also evaluated on six scenes it did not train on, for example:
+
+```bash
+uv run poe evaluate --run results/models/sac-her-heading-seed0 --set random_start=true \
+  --output results/models/sac-her-heading-seed0/evaluation-random_start=True
+```
+
+Success rate (mean ± std over the runs), with the collision rate in brackets:
+
+| Scene | Baseline (6 runs) | Success bonus | Heading weight |
+| --- | --- | --- | --- |
+| Empty lot (training scene) | 91.0 ± 4.9% (8%) | 69.7 ± 6.0% (11%) | 87.7 ± 6.4% (11%) |
+| 5 parked cars | 87.0 ± 6.2% (12%) | 64.7 ± 4.7% (19%) | 86.0 ± 6.9% (13%) |
+| 10 parked cars | 83.2 ± 6.9% (16%) | 63.0 ± 5.0% (22%) | 83.7 ± 6.4% (15%) |
+| 5 trees | 78.8 ± 4.4% (20%) | 57.7 ± 6.4% (28%) | 74.3 ± 6.7% (25%) |
+| 10 parked cars, 5 trees | 62.8 ± 6.6% (37%) | 51.3 ± 4.2% (39%) | 64.7 ± 3.1% (34%) |
+| Random start | 71.5 ± 4.9% (21%) | 44.0 ± 2.6% (33%) | 57.3 ± 6.8% (38%) |
+| Random start, 10 parked cars | 57.8 ± 7.1% (39%) | 35.3 ± 2.1% (48%) | 55.7 ± 2.3% (42%) |
+| **Mean of the 6 held-out scenes** | **73.5 ± 4.7% (24%)** | **52.7 ± 2.9% (31%)** | **70.3 ± 3.4% (28%)** |
+
+Share of training episodes that succeeded, per 10k steps:
+
+| Runs | 0–10k | 10–20k | 20–30k | 30–40k | 40–50k | Crashes, 40–50k | Episode length, 40–50k (steps) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Baseline (6) | 0.05 | 0.37 | 0.70 | 0.89 | 0.95 | 0.04 | 29 |
+| Success bonus (3) | 0.00 | 0.12 | 0.32 | 0.64 | 0.78 | 0.11 | 98 |
+| Heading weight (3) | 0.02 | 0.17 | 0.43 | 0.69 | 0.82 | 0.18 | 26 |
+
+**Neither variant beats the unchanged reward, so the defaults stay: no bonus, heading weight
+0.02.**
+
+**The success bonus makes SAC+HER worse in every scene.** It parks in 69.7% of the training
+scenes against 91.0%, and in 52.7% of the held-out scenes against 73.5%, and it learns more
+slowly. The difference is mostly timeouts: 57 of the 300 test episodes run the full 100 s, and
+half of those end within 3.8 m of the spot. When it does park, it parks straighter (5.0°
+against 7.9°) but further from the centre (2.24 m against 1.74 m). A likely cause is HER
+rather than the bonus itself. SB3's `HerReplayBuffer` keeps the stored `done` flag when it
+relabels a goal, so a relabelled transition that ends at its goal earns +5 without ending the
+episode. The critic thus sees +5 paid at every step for standing at a goal, while the real goal
+pays it once. This is untested; training plain SAC (`configs/sac_plain.yaml`) with the bonus
+would tell.
+
+**The heading weight changes little, and nothing for the better.** On the training scene and on
+the held-out mean it stays within the spread of the baseline runs (87.7% against 91.0%, 70.3%
+against 73.5%). Successful parks are no straighter: 8.4° against 7.9°. From a random start it
+parks less often, 57.3% against 71.5%, and all three seeds score below all six baseline runs.
+It also learns more slowly and still crashes in 18% of training episodes at the end, against
+4%.

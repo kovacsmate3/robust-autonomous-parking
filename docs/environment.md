@@ -232,8 +232,8 @@ w      = [1, 0.3, 0, 0, 0.02, 0.02]
 - `collision_reward` is added on the step in which the car has crashed. A crash ends the
   episode, so it is paid once. It is -5 in `parking-v0`, in `RobustParkingEnv()` with no
   config and in `configs/environment.yaml`, the config we train with (see below).
-- There is no success bonus. Reaching the goal is rewarded only by ending the stream of
-  negative goal terms.
+- There is no success bonus by default. Reaching the goal is rewarded only by ending the
+  stream of negative goal terms.
 
 `compute_reward(achieved_goal, desired_goal, info)` accepts batches, with one `info` dict per
 row. By default (and in `parking-v0`) it returns only the goal term, so the step reward equals
@@ -243,6 +243,23 @@ relabelled crash transitions would lose the collision penalty. With
 `collision_reward` when `info["crashed"]`, so it equals the step reward on every step. The step
 reward itself is unchanged, so this does not affect PPO. HER must then store the step infos
 (`copy_info_dict`, which `poe train` sets whenever HER is configured).
+
+### Reward variants (#12)
+
+Two opt-in keys change the reward the agent learns from. Their defaults leave it unchanged.
+Success is always judged on the goal term with `reward_weights`, so runs with different
+variants are compared on the same definition of parked.
+
+- `reward_success_bonus` (default 0) is added while the goal term is above
+  `-success_goal_reward`. Success ends the episode, so a real episode pays it once. HER's
+  relabelled transitions keep the stored `done` flag, though, so a car that stands at a
+  relabelled goal earns the bonus at every step (see `docs/results.md`).
+- `reward_heading_weight` (default null) replaces the `cos_h` and `sin_h` weights in the
+  reward. With 0.1 instead of 0.02, a 10° heading error costs as much as 1.9 m of `x` error
+  instead of 0.4 m.
+
+Both are part of `compute_reward`, so they stay valid when HER relabels goals. To train with
+one, pass it to `poe train`, e.g. `--set reward_success_bonus=5`.
 
 How the pieces relate:
 

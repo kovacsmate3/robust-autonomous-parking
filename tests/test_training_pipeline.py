@@ -25,6 +25,8 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
     environment = load_config(CONFIGS / "environment.yaml") | {"duration": 4}
     settings = load_config(CONFIGS / f"{algo}.yaml")
     settings["hyperparameters"] |= FAST[algo]
+    if algo == "ppo":
+        settings["n_envs"] = 2  # also covers training on parallel environments
     env_config, algo_config = tmp_path / "environment.yaml", tmp_path / f"{algo}.yaml"
     env_config.write_text(yaml.safe_dump(environment, sort_keys=False), encoding="utf-8")
     algo_config.write_text(yaml.safe_dump(settings), encoding="utf-8")
@@ -44,6 +46,7 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
     assert run["algorithm_config"] == settings
     assert run["commit"]
     assert (run_dir / MODEL_FILE).exists()
+    assert len(list(run_dir.glob("*.monitor.csv"))) == settings.get("n_envs", 1)
     (log_dir,) = (tmp_path / "logs").iterdir()
     events = EventAccumulator(str(log_dir))
     events.Reload()

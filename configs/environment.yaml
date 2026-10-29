@@ -39,6 +39,11 @@ collision_in_compute_reward: true
 success_position_tolerance: null  # m, distance from the spot centre
 success_heading_tolerance_degrees: null  # degrees, absolute heading error
 success_speed_tolerance: null  # m/s, absolute speed
+# Added to the reward where the pose counts as parked, i.e. on the step that succeeds (and in
+# compute_reward, so HER relabelling sees it). 0: no bonus, as in parking-v0.
+success_reward: 0
+# true: parking facing out of the spot (backed in) counts too, in the reward and in success.
+reverse_parking: false
 
 simulation_frequency: 15  # Hz, physics steps
 policy_frequency: 5  # Hz, agent decisions (3 physics steps per action)

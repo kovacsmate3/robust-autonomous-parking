@@ -332,12 +332,22 @@ def test_yaml_config_builds_a_working_env() -> None:
         environment.close()
 
 
-def test_obstacle_config_only_adds_obstacles_and_proximity() -> None:
+def test_obstacle_config_only_adds_obstacles_proximity_and_stricter_success() -> None:
     config = load_config(CONFIG_PATH)
     obstacles = load_config(CONFIG_PATH.with_name("environment_obstacles.yaml"))
     environment = RobustParkingEnv(obstacles)
     proximity = obstacles["observation"].pop("proximity")
-    assert obstacles == {**config, "vehicles_count": 10, "trees_count": 5}
+    assert obstacles == {
+        **config,
+        "vehicles_count": 10,
+        "trees_count": 5,
+        "reward_weights": [1, 0.3, 0.02, 0.02, 0.02, 0.02],
+        "success_position_tolerance": 1.0,
+        "success_heading_tolerance_degrees": 10,
+        "success_speed_tolerance": 0.5,
+        "success_reward": 2,
+        "reverse_parking": True,
+    }
     try:
         observation, _ = environment.reset(seed=0)
         assert observation["observation"].shape == (6 + proximity["cells"],)

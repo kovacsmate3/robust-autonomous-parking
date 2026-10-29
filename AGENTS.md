@@ -33,6 +33,7 @@ uv run poe sim [--demo] [--parked 10] [--trees 5]   # interactive pygame viewer
 uv run poe train --algo ppo --seed 0     # ppo|sac|ddpg -> results/models/ppo-seed0, results/logs
 uv run poe evaluate --run results/models/ppo-seed0   # CSVs in <run>/evaluation
 uv run poe evaluate --run results/models/ppo-seed0 --set vehicles_count=10   # unseen scenarios
+uv run poe evaluate --run results/models/ppo-seed0 --termination stable   # loose/strict/stable from one rollout, <run>/evaluation-stable
 uv run poe watch --run results/models/ppo-seed0 [--gif]  # play it in a window, or GIFs in results/videos
 ```
 

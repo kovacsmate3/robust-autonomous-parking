@@ -4,7 +4,10 @@ The model plays one episode per seed on the environment config it was trained wi
 episode ends in exactly one outcome: collision if crashed, else success if ``is_success``,
 else timeout if truncated (the same rule as docs/environment.md). Writes
 ``episodes.csv`` (one row per seed) and ``summary.csv`` to ``<run>/evaluation/``.
-``--set vehicles_count=10 --set trees_count=5 --output ...`` evaluates on a changed environment.
+
+``--set KEY=VALUE`` changes an environment config key for this evaluation only, to test the
+model on scenarios it was not trained on, e.g. ``--set vehicles_count=10``. The CSVs then go to
+``<run>/evaluation-vehicles_count=10/``, and ``summary.csv`` gets a column per changed key.
 """
 
 import argparse
@@ -20,6 +23,7 @@ from autonomous_parking.environments import RobustParkingEnv
 from autonomous_parking.training.train import ALGORITHMS, MODEL_FILE, RUN_FILE
 from autonomous_parking.utils.config import load_config
 
+ENVIRONMENT_CONFIG = Path("configs/environment.yaml")
 MEANS = (
     "episode_length_steps",
     "return",
@@ -68,10 +72,17 @@ def evaluate(
 ) -> dict[str, Any]:
     """Run the saved model once per seed, write the CSVs and return the summary.
 
-    ``overrides`` replace keys of the environment config the model was trained with.
+    ``overrides`` replaces environment config keys of the run for this evaluation.
     """
     run = load_config(run_dir / RUN_FILE)
-    env = RobustParkingEnv(run["environment"] | (overrides or {}))
+    overrides = overrides or {}
+    if overrides:
+        # HighwayEnv accepts any key, so a misspelt one would silently change nothing. Keys of
+        # the current environment.yaml count too, so older runs can be tested on newer features.
+        known = run["environment"].keys() | load_config(ENVIRONMENT_CONFIG).keys()
+        if unknown := sorted(overrides.keys() - known):
+            raise ValueError(f"unknown environment config keys: {unknown}")
+    env = RobustParkingEnv(run["environment"] | overrides)
     try:
         # A model trained with HerReplayBuffer can only be rebuilt with an environment.
         model = ALGORITHMS[run["algorithm"]].load(run_dir / MODEL_FILE, env=env, device="cpu")
@@ -85,10 +96,11 @@ def evaluate(
         "timeout_rate": episodes["timeout"].mean(),
         **{f"mean_{column}": episodes[column].mean() for column in MEANS},
     }
-    output = output or run_dir / "evaluation"
+    suffix = "".join(f"-{key}={value}" for key, value in overrides.items())
+    output = output or run_dir / f"evaluation{suffix}"
     output.mkdir(parents=True, exist_ok=True)
     episodes.to_csv(output / "episodes.csv", index=False)
-    pd.DataFrame([summary]).to_csv(output / "summary.csv", index=False)
+    pd.DataFrame([overrides | summary]).to_csv(output / "summary.csv", index=False)
     return summary
 
 
@@ -98,20 +110,21 @@ def main() -> None:
     parser.add_argument("--episodes", type=int, default=100)
     # Held-out seeds, outside the training seed range 0-999999.
     parser.add_argument("--first-seed", type=int, default=1_000_000, help="seeds are consecutive")
-    parser.add_argument("--output", type=Path, help="default: <run>/evaluation")
+    parser.add_argument("--output", type=Path, help="default: <run>/evaluation[-KEY=VALUE...]")
     parser.add_argument(
         "--set",
         action="append",
         default=[],
         metavar="KEY=VALUE",
-        help="override an environment config key (YAML value); requires --output",
+        help="change an environment config key, e.g. vehicles_count=10; repeatable",
     )
     args = parser.parse_args()
-    if args.set and not args.output:
-        parser.error("--set needs --output, so the run's own evaluation is not overwritten")
-    overrides = {
-        key: yaml.safe_load(value) for key, value in (item.split("=", 1) for item in args.set)
-    }
+    overrides = {}
+    for item in args.set:
+        key, separator, value = item.partition("=")
+        if not separator:
+            parser.error(f"--set expects KEY=VALUE, got {item!r}")
+        overrides[key] = yaml.safe_load(value)
     seeds = list(range(args.first_seed, args.first_seed + args.episodes))
     for key, value in evaluate(args.run, seeds, args.output, overrides).items():
         print(f"{key:<30} {value:.4g}")

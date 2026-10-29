@@ -2,12 +2,14 @@
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 import yaml
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
-from autonomous_parking.evaluation.evaluate import evaluate
+from autonomous_parking.environments import RobustParkingEnv
+from autonomous_parking.evaluation.evaluate import NEVER, evaluate, run_episode
 from autonomous_parking.training.train import MODEL_FILE, RUN_FILE, stage_config, train
 from autonomous_parking.utils.config import load_config
 
@@ -137,3 +139,97 @@ def test_curriculum_overrides_keys_then_restores_the_environment(tmp_path: Path)
     run = load_config(run_dir / RUN_FILE)
     assert run["curriculum"] == stages
     assert run["environment"] == environment  # evaluation runs on the final environment
+
+
+def test_stable_termination_keeps_the_loose_verdict_and_the_trained_outputs(
+    tmp_path: Path,
+) -> None:
+    environment = load_config(CONFIGS / "environment.yaml") | {"duration": 8}  # 40 steps
+    settings = load_config(CONFIGS / "sac.yaml")
+    settings["hyperparameters"] |= FAST["sac"]
+    env_config, algo_config = tmp_path / "environment.yaml", tmp_path / "sac.yaml"
+    env_config.write_text(yaml.safe_dump(environment, sort_keys=False), encoding="utf-8")
+    algo_config.write_text(yaml.safe_dump(settings), encoding="utf-8")
+    run_dir = train(
+        "sac",
+        seed=0,
+        env_config=env_config,
+        algo_config=algo_config,
+        timesteps=100,
+        results=tmp_path,
+    )
+    seeds = [100, 101, 102, 103]
+
+    evaluate(run_dir, seeds)
+    trained = pd.read_csv(run_dir / "evaluation" / "episodes.csv")
+    before = (run_dir / "evaluation" / "episodes.csv").read_bytes()
+    summary = evaluate(run_dir, seeds, termination="stable")
+    stable = pd.read_csv(run_dir / "evaluation-stable" / "episodes.csv")
+
+    assert (run_dir / "evaluation" / "episodes.csv").read_bytes() == before
+    # The loose verdict is judged at the first touch, whatever the rollout does afterwards.
+    assert stable["success_loose"].tolist() == trained["success"].tolist()
+    assert trained["success_loose"].tolist() == trained["success"].tolist()
+    pd.testing.assert_series_equal(stable["first_touch_step"], trained["first_touch_step"])
+    pd.testing.assert_series_equal(stable["speed_at_first_touch"], trained["speed_at_first_touch"])
+    touched = trained["success"]
+    assert (
+        trained.loc[touched, "first_touch_step"]
+        .eq(trained.loc[touched, "episode_length_steps"])
+        .all()
+    )
+    # A stable rollout ends on a crash, on stable success or at the duration, never earlier.
+    assert (stable["episode_length_steps"] >= trained["episode_length_steps"]).all()
+    assert (stable[["success", "collision", "timeout"]].sum(axis=1) == 1).all()
+    assert stable["success"].tolist() == stable["success_stable"].tolist()
+    assert stable.loc[stable["timeout"], "episode_length_steps"].eq(40).all()
+    assert (stable["final_speed"] >= 0).all()
+    for rate in ("success_loose", "success_strict", "success_stable"):
+        assert summary[f"{rate}_low"] <= summary[f"{rate}_rate"] <= summary[f"{rate}_high"]
+    assert summary["success_loose_high"] - summary["success_loose_low"] > 0
+    assert set(pd.read_csv(run_dir / "evaluation-stable" / "summary.csv")) == set(summary)
+
+    with pytest.raises(ValueError, match="termination"):
+        evaluate(run_dir, seeds, termination="loose")
+    with pytest.raises(ValueError, match="q"):
+        evaluate(run_dir, seeds, definitions={"q": 1})
+    evaluate(run_dir, seeds[:1], termination="stable", definitions={"k": 3, "p": 1.0})
+    assert pd.read_csv(run_dir / "evaluation-stable-k=3" / "summary.csv")["k"].tolist() == [3]
+
+
+class ParkedEnv(RobustParkingEnv):
+    """Starts the car on its goal, at rest."""
+
+    def _reset(self) -> None:
+        super()._reset()
+        self.vehicle.position = self.vehicle.goal.position.copy()
+        self.vehicle.heading = self.vehicle.goal.heading
+
+
+class Still:
+    def predict(self, observation, deterministic=True):
+        return np.zeros(2), None
+
+
+def test_stable_rollout_ends_after_the_hold_and_the_trained_one_at_the_touch() -> None:
+    env = ParkedEnv({"duration": 4} | NEVER)
+    try:
+        episode = run_episode(env, Still(), seed=0, stable=True)
+    finally:
+        env.close()
+    assert episode["success"] and episode["success_stable"]
+    # The reset state is row 0 of the trajectory and already strict: four steps complete the hold.
+    assert episode["stable_step"] == episode["episode_length_steps"] == 4
+    assert episode["success_loose"] and episode["success_strict"]
+    assert episode["first_touch_step"] == 0 and episode["speed_at_first_touch"] == 0
+    assert episode["final_speed"] == 0 and episode["action_roughness"] == 0
+    assert np.isnan(episode["path_efficiency"])  # the car never moved
+
+    env = ParkedEnv({"duration": 4})
+    try:
+        episode = run_episode(env, Still(), seed=0)
+    finally:
+        env.close()
+    assert episode["success"] and episode["episode_length_steps"] == 1
+    assert episode["success_loose"] and episode["first_touch_step"] == 0
+    assert not episode["success_stable"] and episode["stable_step"] is None

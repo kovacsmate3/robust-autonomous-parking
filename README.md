@@ -72,6 +72,7 @@ The same commands work on Windows, Linux and in CI:
 | `uv run poe evaluate --run results/models/ppo-seed0` | Deterministic evaluation on 100 fixed seeds; CSVs in `<run>/evaluation` |
 | `uv run poe evaluate --run results/models/ppo-seed0 --set vehicles_count=10` | The same with environment keys changed, for scenarios not seen in training; CSVs in `<run>/evaluation-vehicles_count=10` |
 | `scripts/train_obstacles.sh [--gpu]` | Train and evaluate all five algorithms, 3 seeds each, with parked cars, trees and LiDAR (#49) |
+| `uv run poe train --algo sac --curriculum configs/curriculum.yaml` | Train with fewer trees first; stages in `configs/curriculum.yaml` |
 | `uv run poe watch --run results/models/ppo-seed0` | Watch the trained agent on 5 test seeds; `--gif` saves them to `results/videos` instead |
 | `uv run poe ci` | Lint, tests and smoke test; run this before pushing |
 | `uv run poe install-hooks` | Run `poe ci` automatically before every `git push` |

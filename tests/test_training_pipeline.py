@@ -8,7 +8,7 @@ import yaml
 from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
 from autonomous_parking.evaluation.evaluate import evaluate
-from autonomous_parking.training.train import MODEL_FILE, RUN_FILE, train
+from autonomous_parking.training.train import MODEL_FILE, RUN_FILE, stage_config, train
 from autonomous_parking.utils.config import load_config
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
@@ -38,12 +38,12 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
         algo_config=algo_config,
         timesteps=200,
         results=tmp_path,
-        overrides={"reward_success_bonus": 5},
+        overrides={"success_reward": 5},
     )
 
     run = load_config(run_dir / RUN_FILE)
     assert (run["algorithm"], run["seed"]) == (algo, 3)
-    assert run["environment"] == environment | {"reward_success_bonus": 5}
+    assert run["environment"] == environment | {"success_reward": 5}
     assert run["algorithm_config"] == settings
     assert run["commit"]
     assert (run_dir / MODEL_FILE).exists()
@@ -83,12 +83,43 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
 
 
 def test_train_rejects_unknown_environment_keys(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="reward_succes_bonus"):
+    with pytest.raises(ValueError, match="succes_reward"):
         train(
             "sac",
             seed=0,
             env_config=CONFIGS / "environment.yaml",
-            overrides={"reward_succes_bonus": 5},
+            overrides={"succes_reward": 5},
             results=tmp_path,
         )
     assert not (tmp_path / "models").exists()
+
+
+def test_curriculum_overrides_keys_then_restores_the_environment(tmp_path: Path) -> None:
+    environment = load_config(CONFIGS / "environment.yaml") | {"duration": 4, "trees_count": 5}
+    stages = [{"until": 0.3, "trees_count": 0}, {"until": 0.6, "trees_count": 2}]
+    assert stage_config(stages, 0, environment) == {"trees_count": 0}
+    assert stage_config(stages, 1, environment) == {"trees_count": 2}
+    assert stage_config(stages, None, environment) == {"trees_count": 5}
+
+    env_config, curriculum = tmp_path / "environment.yaml", tmp_path / "curriculum.yaml"
+    env_config.write_text(yaml.safe_dump(environment), encoding="utf-8")
+    curriculum.write_text(yaml.safe_dump({"stages": stages}), encoding="utf-8")
+    settings = load_config(CONFIGS / "ppo.yaml")
+    settings["hyperparameters"] |= FAST["ppo"]
+    settings["n_envs"] = 2  # the stage changes must reach the environments in other processes
+    algo_config = tmp_path / "ppo.yaml"
+    algo_config.write_text(yaml.safe_dump(settings), encoding="utf-8")
+
+    run_dir = train(
+        "ppo",
+        seed=0,
+        env_config=env_config,
+        algo_config=algo_config,
+        timesteps=128,
+        results=tmp_path,
+        curriculum=curriculum,
+    )
+
+    run = load_config(run_dir / RUN_FILE)
+    assert run["curriculum"] == stages
+    assert run["environment"] == environment  # evaluation runs on the final environment

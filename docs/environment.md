@@ -106,6 +106,7 @@ observation:
   proximity:
     cells: 16          # number of rays
     maximum_range: 60  # m; a ray that hits nothing within this range reads 1
+    ego_frame: false   # optional; true: rays turn with the car and start at its outline
 ```
 
 - `observation` becomes `Box((6 + cells,), float64)`: the six features, then one distance per
@@ -120,7 +121,13 @@ observation:
   the wall ahead along `+x` reads `34.5 / 60` and the one along `+y` reads `20.5 / 60`.
 - `achieved_goal` and `desired_goal` are unchanged, and so are rewards and success, which
   HighwayEnv computes from a separate observation. HER still works.
-- **Keep `maximum_range` at 60 m.** HighwayEnv's `LidarObservation`, which computes the
+- With `ego_frame: true` (used by `configs/environment_obstacles.yaml`, with a 20 m range),
+  ray `i` points at `i * 360 / cells` degrees from the car's heading, so ray 0 looks straight
+  ahead and ray `cells / 2` straight back, and each distance is measured from the car's outline
+  (a 5 m by 2 m rectangle) instead of its centre, so 0 means touching. These distances are
+  computed by `ray_box_distances`, not HighwayEnv, and see every obstacle the ray hits within
+  range, so the range can be short.
+- **Without `ego_frame`, keep `maximum_range` at 60 m.** HighwayEnv's `LidarObservation`, which computes the
   distances, skips any obstacle whose centre is beyond the range, even if part of it is
   closer. The walls are 70 m and 42 m long, so with a 20 m range a car at `(22, 18)` reads 1 on
   every ray although a wall is 2.5 m away. At 60 m the only effect is that a side wall 56 to
@@ -232,8 +239,9 @@ w      = [1, 0.3, 0, 0, 0.02, 0.02]
 - `collision_reward` is added on the step in which the car has crashed. A crash ends the
   episode, so it is paid once. It is -5 in `parking-v0`, in `RobustParkingEnv()` with no
   config and in `configs/environment.yaml`, the config we train with (see below).
-- There is no success bonus by default. Reaching the goal is rewarded only by ending the
-  stream of negative goal terms.
+- There is no success bonus by default. Reaching the goal is rewarded only by ending the stream
+  of negative goal terms, which near the goal is worth little (at -0.14 per step and
+  gamma 0.95, about 2.8). The opt-in `success_reward` (below) adds a bonus.
 
 `compute_reward(achieved_goal, desired_goal, info)` accepts batches, with one `info` dict per
 row. By default (and in `parking-v0`) it returns only the goal term, so the step reward equals
@@ -250,16 +258,17 @@ Two opt-in keys change the reward the agent learns from. Their defaults leave it
 Success is always judged on the goal term with `reward_weights`, so runs with different
 variants are compared on the same definition of parked.
 
-- `reward_success_bonus` (default 0) is added while the goal term is above
-  `-success_goal_reward`. Success ends the episode, so a real episode pays it once. HER's
-  relabelled transitions keep the stored `done` flag, though, so a car that stands at a
-  relabelled goal earns the bonus at every step (see `docs/results.md`).
+- `success_reward` (default 0; called `reward_success_bonus` before #54, which still works
+  with a warning) is added for every pose that passes the success check, tolerances included.
+  Success ends the episode, so a real episode pays it once. HER's relabelled transitions keep
+  the stored `done` flag, though, so a car that stands at a relabelled goal earns the bonus at
+  every step (see `docs/results.md`).
 - `reward_heading_weight` (default null) replaces the `cos_h` and `sin_h` weights in the
   reward. With 0.1 instead of 0.02, a 10° heading error costs as much as 1.9 m of `x` error
   instead of 0.4 m.
 
 Both are part of `compute_reward`, so they stay valid when HER relabels goals. To train with
-one, pass it to `poe train`, e.g. `--set reward_success_bonus=5`.
+one, pass it to `poe train`, e.g. `--set success_reward=5`.
 
 How the pieces relate:
 
@@ -326,6 +335,18 @@ off, so `RobustParkingEnv()` keeps the baseline above.
   configured `observation`.
 - Termination and `info["is_success"]` both use this check, so a stricter success also keeps
   the episode running until the car really is parked.
+- A speed tolerance alone does not teach the agent to stop; give `vx` and `vy` a weight in
+  `reward_weights` as well, as `configs/environment_obstacles.yaml` does (0.02 each).
+
+Two more keys change what parking earns and accepts:
+
+| Key | Default | When set |
+| --- | --- | --- |
+| `success_reward` | `0` | Added to the reward for every pose that passes the success check, so on the step that succeeds. It is added in `compute_reward`, so HER's relabelled goals earn it too. |
+| `reverse_parking` | `false` | A car facing out of the spot (backed in) counts as well: the goal term takes the better of the goal heading and its opposite, and the heading tolerance is measured to the nearer of the two. |
+
+`configs/environment_obstacles.yaml` uses `success_reward: 2`, `reverse_parking: true` and
+tolerances of 1 m, 10 degrees and 0.5 m/s.
 - The values are chosen after the first runs
   ([#14](https://github.com/adorjannm/EIENAP9-project/issues/14)); `configs/environment.yaml`
   sets all three to `null` until then. For comparison, the human-demonstration benchmark uses

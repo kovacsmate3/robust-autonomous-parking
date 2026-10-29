@@ -77,3 +77,47 @@ def test_info_and_termination_follow_the_success_check(config, parked) -> None:
         assert environment._is_terminated() == parked
     finally:
         environment.close()
+
+
+def test_backed_in_counts_only_with_reverse_parking() -> None:
+    backed_in = pose(heading_degrees=180)
+    default, reverse = RobustParkingEnv(), RobustParkingEnv({"reverse_parking": True})
+    try:
+        assert not default._is_success(backed_in, GOAL)
+        assert reverse._is_success(backed_in, GOAL)
+        assert reverse.compute_reward(backed_in, GOAL, {}) == pytest.approx(0, abs=1e-6)
+        tolerant = RobustParkingEnv(
+            {"reverse_parking": True, "success_heading_tolerance_degrees": 5}
+        )
+        assert tolerant._is_success(pose(heading_degrees=176), GOAL)
+        assert not tolerant._is_success(pose(heading_degrees=174), GOAL)
+        tolerant.close()
+    finally:
+        default.close()
+        reverse.close()
+
+
+def test_success_reward_is_added_on_parked_rows_only() -> None:
+    environment = RobustParkingEnv({"success_reward": 2, "success_speed_tolerance": 0.5})
+    baseline = RobustParkingEnv()
+    try:
+        achieved = np.stack([pose(), pose(x=5), pose(speed=1)])
+        desired = np.stack([GOAL] * 3)
+        bonus = environment.compute_reward(achieved, desired, [{}] * 3)
+        expected = baseline.compute_reward(achieved, desired, [{}] * 3)
+        np.testing.assert_allclose(bonus - expected, [2, 0, 0])
+    finally:
+        environment.close()
+        baseline.close()
+
+
+def test_step_reward_includes_the_success_reward() -> None:
+    environment = RobustParkingEnv({"success_reward": 2})
+    try:
+        environment.reset(seed=0)
+        vehicle = environment.vehicle
+        vehicle.position = vehicle.goal.position.copy()
+        vehicle.heading = vehicle.goal.heading
+        assert environment._reward(np.zeros(2)) == pytest.approx(2, abs=0.01)
+    finally:
+        environment.close()

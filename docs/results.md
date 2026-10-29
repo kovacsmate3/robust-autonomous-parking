@@ -264,6 +264,106 @@ The learning rate (1e-3) and `tau` (0.05) from HighwayEnv's example are the firs
 DDPG+HER, with the same values, did not collapse. Training levels off at about 75 to 80%, so
 more steps would add little.
 
+### Diagnosis: the agents crash on purpose
+
+The SAC and DDPG models above drive into trees although the LiDAR sees them: blanking the
+LiDAR changes their actions a lot, but the reward makes a crash cheap. Every step costs about
+-0.1 to -0.9 and a crash ends the episode, so -5 for a crash costs barely more than parking and
+far less than a timeout. Mean evaluation return per outcome, seed 0:
+
+| Run | Success | Collision | Timeout |
+| --- | --- | --- | --- |
+| DDPG+HER 150k | -7.1 (22 steps) | -10.5 (12 steps) | -68 |
+| SAC (no HER) 50k | -12.1 (57 steps) | -13.3 (20 steps) | -107 |
+| SAC+HER 150k | none | -19.2 (30 steps) | -221 |
+
+The LiDAR was also hard to use: rays in the world frame, measured from the car's centre and
+divided by 60 m, so everything within 8 m fell in 0 to 0.13. The changes below are tried one at
+a time, all at 50 000 steps (PPO 200 000), three seeds, 100 test seeds each.
+
+### Ego-frame LiDAR, 20 m (`-ego`)
+
+`observation.proximity: {cells: 16, maximum_range: 20, ego_frame: true}`: rays turn with the
+car and measure from its outline (see `docs/environment.md`). Commit `d4be47c`, about 5.75 h
+for all 15 runs on the GTX 1050 Ti machine, four at a time.
+
+```bash
+SUFFIX=-ego scripts/train_obstacles.sh --gpu
+```
+
+| Algorithm | Success per seed | Success mean ± std | Collision | Timeout |
+| --- | --- | --- | --- | --- |
+| SAC+HER | 51%, 30%, 62% | 47.7% ± 16.3% | 35% | 17% |
+| SAC | 19%, 0%, 19% | 12.7% ± 11.0% | 69% | 19% |
+| DDPG+HER | 60%, 25%, 0% | 28.3% ± 30.1% | 49% | 23% |
+| DDPG | 5%, 4%, 1% | 3.3% ± 2.1% | 68% | 28% |
+| PPO | 0%, 0%, 0% | 0.0% ± 0.0% | 100% | 0% |
+
+Only SAC+HER clearly gains (17.0% to 47.7% against the 60 m world-frame LiDAR at the same
+budget). DDPG+HER seed 2 circles (704 m path per episode).
+
+### Ego LiDAR plus a trees curriculum (`-ego-cur`)
+
+`configs/curriculum.yaml`: 0 trees for the first 30% of training, 2 until 60%, then the full
+scene. Evaluation always uses the full scene. Commit `d4be47c`, about 5.6 h.
+
+```bash
+CURRICULUM=configs/curriculum.yaml SUFFIX=-ego-cur scripts/train_obstacles.sh --gpu
+```
+
+| Algorithm | Success per seed | Success mean ± std | Collision | Timeout |
+| --- | --- | --- | --- | --- |
+| SAC+HER | 2%, 75%, 53% | 43.3% ± 37.4% | 38% | 19% |
+| SAC | 49%, 26%, 40% | 38.3% ± 11.6% | 51% | 10% |
+| DDPG+HER | 60%, 0%, 0% | 20.0% ± 34.6% | 58% | 22% |
+| DDPG | 31%, 10%, 24% | 21.7% ± 10.7% | 50% | 28% |
+| PPO | 0%, 0%, 0% | 0.0% ± 0.0% | 100% | 0% |
+
+The curriculum helps the algorithms without HER on every seed (SAC 12.7% to 38.3%, DDPG 3.3%
+to 21.7%). With HER the seed spread is larger than any difference.
+
+### Stricter, rewarded success (`-ego-cur-strict`, partial)
+
+Watching these models showed many "successes" that were not parked: up to 4.6 m from the spot
+centre, and at 11 to 14 km/h (median, seed 0; up to 29 km/h), since success ignored speed and
+the episode ended before the car hit anything. Cars that backed in were rejected, and many
+timeouts stopped on the line next to the right spot, at a goal term just below the threshold,
+because reaching it earned nothing extra. `configs/environment_obstacles.yaml` now requires
+1 m, 10 degrees and 0.5 m/s, accepts either heading (`reverse_parking`), adds `success_reward: 2`
+and weights `vx`/`vy` 0.02 in the reward. Commit `b6cf776`, with the curriculum.
+
+```bash
+CURRICULUM=configs/curriculum.yaml SUFFIX=-ego-cur-strict scripts/train_obstacles.sh --gpu
+```
+
+**Partial: seeds 0 and 1 only; seed 2 is still training.**
+
+| Algorithm | Success per seed | Success mean ± std | Collision | Timeout |
+| --- | --- | --- | --- | --- |
+| SAC+HER | 23%, 17% | 20.0% ± 4.2% | 41% | 39% |
+| SAC | 0%, 1% | 0.5% ± 0.7% | 83% | 16% |
+| DDPG+HER | 5%, 5% | 5.0% ± 0.0% | 57% | 38% |
+| DDPG | 9%, 0% | 4.5% ± 6.4% | 64% | 32% |
+| PPO | 0%, 0% | 0.0% ± 0.0% | 100% | 0% |
+
+The `-ego-cur` models, trained on the old reward but judged by the new success
+(`poe evaluate --set` with the four keys above), do as well or better on the same seeds:
+
+| Algorithm | Success per seed | Success mean ± std | Collision | Timeout |
+| --- | --- | --- | --- | --- |
+| SAC+HER | 0%, 40% | 20.0% ± 28.3% | 48% | 32% |
+| SAC | 14%, 8% | 11.0% ± 4.2% | 64% | 24% |
+| DDPG+HER | 30%, 0% | 15.0% ± 21.2% | 58% | 27% |
+| DDPG | 12%, 6% | 9.0% ± 4.2% | 53% | 38% |
+
+So far training on the new reward does not help, and SAC without HER crashes more. The
+timeouts show why: in 10 timeouts of SAC+HER seed 0 (40 test seeds) the car has stopped
+(median speed 0) and is straight and roughly centred (median 0.9 m across the spot), but
+1.6 m short of the spot centre along it. `reward_weights` gives that direction 0.3 against 1
+across, so stopping short costs almost nothing (goal term about -0.13) while the 1 m tolerance
+rejects it. A proposed next step is to weight both directions equally (`reward_weights:
+[1, 1, 0.02, 0.02, 0.02, 0.02]`) and raise `success_reward` to 5.
+
 ## Tuned PPO (#48)
 
 `configs/ppo.yaml` with the hyperparameters of a known-good SB3 PPO parking setup

@@ -1,9 +1,11 @@
 """Train PPO, SAC or DDPG on RobustParkingEnv: ``uv run poe train --algo ppo --seed 0``.
 
 Each run writes to ``results/models/<name>/``: the model, ``run.yaml`` (algorithm, seed,
-commit, environment config and algorithm config) and the training ``Monitor`` CSV.
-TensorBoard logs, including ``rollout/success_rate``, go to ``results/logs/<name>_<n>/``.
-``--set reward_success_bonus=5`` trains on a changed environment, which ``run.yaml`` records.
+commit, environment config and algorithm config) and one training ``Monitor`` CSV per
+environment. TensorBoard logs, including ``rollout/success_rate``, go to
+``results/logs/<name>_<n>/``. ``n_envs`` in the algorithm config (default 1) steps that many
+environments in parallel processes. ``--set reward_success_bonus=5`` trains on a changed
+environment, which ``run.yaml`` records.
 """
 
 import argparse
@@ -16,6 +18,7 @@ import yaml
 from stable_baselines3 import DDPG, PPO, SAC, HerReplayBuffer
 from stable_baselines3.common.env_util import make_vec_env
 from stable_baselines3.common.noise import NormalActionNoise
+from stable_baselines3.common.vec_env import SubprocVecEnv
 
 from autonomous_parking.environments import RobustParkingEnv
 from autonomous_parking.utils.config import load_config
@@ -72,12 +75,15 @@ def train(
     }
     (run_dir / RUN_FILE).write_text(yaml.safe_dump(run, sort_keys=False), encoding="utf-8")
 
+    n_envs = settings.get("n_envs", 1)
     env = make_vec_env(
         RobustParkingEnv,
+        n_envs=n_envs,
         seed=seed,
         env_kwargs={"config": environment},
         monitor_dir=str(run_dir),
         monitor_kwargs={"info_keywords": ("is_success", "crashed")},
+        vec_env_cls=SubprocVecEnv if n_envs > 1 else None,
     )
     kwargs = dict(settings.get("hyperparameters", {}))
     if "action_noise_std" in settings:

@@ -1,0 +1,9 @@
+# LaTeX build files and the built submission zips (attached to the models-final release)
+*.aux
+*.log
+*.nav
+*.out
+*.snm
+*.toc
+build/
+*.zip

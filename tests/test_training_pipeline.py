@@ -10,7 +10,13 @@ from tensorboard.backend.event_processing.event_accumulator import EventAccumula
 
 from autonomous_parking.environments import RobustParkingEnv
 from autonomous_parking.evaluation.evaluate import NEVER, evaluate, run_episode
-from autonomous_parking.training.train import MODEL_FILE, RUN_FILE, stage_config, train
+from autonomous_parking.training.train import (
+    MODEL_FILE,
+    RUN_FILE,
+    replay_buffer_path,
+    stage_config,
+    train,
+)
 from autonomous_parking.utils.config import load_config
 
 CONFIGS = Path(__file__).resolve().parents[1] / "configs"
@@ -95,7 +101,25 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
         checkpoint_every=100,
     )
     assert load_config(tuned / RUN_FILE)["init"] == str(run_dir)
-    assert list((tuned / "checkpoints").glob("*.zip"))
+    assert "replay_buffer" not in load_config(tuned / RUN_FILE)
+    checkpoints = sorted((tuned / "checkpoints").glob("rl_model_*_steps.zip"))
+    assert checkpoints
+    if algo == "ppo":
+        return
+    # Off-policy checkpoints carry their replay buffer, so a crashed run resumes its experience.
+    assert replay_buffer_path(checkpoints[0]).exists()
+    resumed = train(
+        algo,
+        seed=3,
+        env_config=env_config,
+        algo_config=algo_config,
+        timesteps=50,
+        results=tmp_path,
+        name="resumed",
+        init=checkpoints[0],
+    )
+    assert load_config(resumed / RUN_FILE)["replay_buffer"]["transitions"] > 0
+    assert (resumed / MODEL_FILE).exists()
 
 
 def test_train_rejects_unknown_environment_keys(tmp_path: Path) -> None:

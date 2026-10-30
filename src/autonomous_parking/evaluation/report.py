@@ -17,6 +17,18 @@ Reads every ``<results>/<group>/<run>/run.yaml`` (groups such as ``models`` and
 
 A family is the run name without ``-seedN``. When a family exists under several groups,
 ``release-models`` keeps the plain name and the others get ``@<group>`` appended.
+
+Crashed runs: a run directory without ``model.zip`` is dead (killed by a crash, possibly with
+checkpoints) and is left out of every table and figure. A from-scratch restart
+``<family>-seedN-b`` (``-c``, ``-d``, ...) belongs to the family and seed without the letter. A
+resumed run ``<name>-r<k>`` (``--init`` from a checkpoint of ``<name>``, with its replay buffer)
+is the final model of that seed; its family and seed are those of ``<name>``. Whenever ``init``
+is ``<parent>/checkpoints/rl_model_<n>_steps.zip`` of a run in the same group, the learning
+curve is the parent's monitor history up to step ``n`` followed by the run's own, offset by
+``n``, and ``total_timesteps`` and ``trained_steps`` include those ``n`` steps (``runs.csv``
+column ``resumed_from``). Runs named ``*-seedN-resumed`` were resumed with an empty replay
+buffer and are pilots: ``runs.csv`` and ``evaluations.csv`` keep them with ``pilot`` set, the
+families, paired comparisons and figures leave them out.
 """
 
 import argparse
@@ -49,7 +61,12 @@ DEFAULT_PAIRS = (
 RESAMPLES = 10_000
 BIN = 10_000  # training steps per learning-curve point
 SEED_SUFFIX = re.compile(r"-seed(\d+)")
-NOISE_FOLDER = re.compile(r"^evaluation-noise-([\d.]+)$")
+RESTART_SUFFIX = re.compile(r"(-seed\d+)-[a-z]$")  # from-scratch restart after a crash
+RESUMED_SUFFIX = re.compile(r"(-r\d+)+$")  # continued from a checkpoint of the name before it
+PILOT_SUFFIX = re.compile(r"-seed\d+-resumed$")
+CHECKPOINT = re.compile(r"^rl_model_(\d+)_steps\.zip$")
+NOISE_FOLDER = re.compile(r"^evaluation-(?:noise-|stable-observation_noise=)([\d.]+)$")
+DEFINITIONS = ("loose", "strict", "stable")
 MAIN_METRICS = (
     "success_rate",
     "collision_rate",
@@ -58,8 +75,10 @@ MAIN_METRICS = (
     "mean_final_heading_error_deg",
     "mean_episode_length_steps",
 )
-# One colour per family in a fixed order; from the ninth family on, dashes and hatching repeat.
+# One colour per family in a fixed order; every eight families the line style and hatching change.
 PALETTE = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948")
+LINESTYLES = ("-", "--", ":", "-.")
+HATCHES = (None, "//", "..", "xx")
 
 
 # Reading the run directories
@@ -81,42 +100,76 @@ def scene(environment: dict[str, Any]) -> str:
     return "-".join(parts)
 
 
-def training_curve(run_dir: Path) -> tuple[int, pd.Series]:
-    """Steps trained so far and the training success rate per ``BIN`` steps (index: bin end)."""
+def training_episodes(run_dir: Path) -> pd.DataFrame:
+    """Every training episode's end step, length and success, from the ``*.monitor.csv`` files."""
     files = sorted(run_dir.glob("*.monitor.csv"))
-    frames = []
+    frames = [pd.DataFrame({"step": [], "length": [], "success": []})]  # typed when no file
     for file in files:
         # Parallel environments step in lockstep, so an episode that ends after s steps of its
         # own environment ends about len(files) * s steps into training.
         episodes = pd.read_csv(file, skiprows=1, on_bad_lines="skip")
-        episodes["step"] = episodes["l"].cumsum() * len(files)
-        frames.append(episodes)
-    if not frames:
-        return 0, pd.Series(dtype=float)
-    episodes = pd.concat(frames)
-    success = episodes["is_success"].astype(bool) & ~episodes["crashed"].astype(bool)
+        success = episodes["is_success"].astype(bool) & ~episodes["crashed"].astype(bool)
+        step = episodes["l"].cumsum() * len(files)
+        frames.append(pd.DataFrame({"step": step, "length": episodes["l"], "success": success}))
+    return pd.concat(frames)
+
+
+def curve(episodes: pd.DataFrame) -> pd.Series:
+    """Training success rate per ``BIN`` steps (index: bin end)."""
     bins = np.ceil(episodes["step"] / BIN).astype(int) * BIN
-    return int(episodes["l"].sum()), success.groupby(bins).mean().sort_index()
+    return episodes["success"].astype(bool).groupby(bins).mean().sort_index()
+
+
+def parse_name(name: str) -> tuple[str, int | None, bool]:
+    """``(family, seed, pilot)`` of a run directory name; see the module docstring."""
+    base = RESTART_SUFFIX.sub(r"\1", RESUMED_SUFFIX.sub("", name))
+    match = SEED_SUFFIX.search(base)
+    seed = int(match.group(1)) if match else None
+    return SEED_SUFFIX.sub("", base, count=1), seed, bool(PILOT_SUFFIX.search(name))
+
+
+def checkpoint_init(config: dict[str, Any]) -> tuple[str, int] | None:
+    """``(parent, step)`` when ``init`` is ``<parent>/checkpoints/rl_model_<step>_steps.zip``."""
+    parts = re.split(r"[\\/]", str(config.get("init") or ""))
+    match = CHECKPOINT.match(parts[-1])
+    if len(parts) < 3 or parts[-2] != "checkpoints" or not match:
+        return None
+    return parts[-3], int(match.group(1))
+
+
+def history(run: dict[str, Any]) -> tuple[int, pd.DataFrame]:
+    """Steps trained and the training episodes, after those of the run it resumed, if any."""
+    own = run["history"]
+    if run["parent"] is None:
+        return int(own["length"].sum()), own
+    step = run["resumed_at"]
+    before = history(run["parent"])[1]
+    return step + int(own["length"].sum()), pd.concat(
+        [before[before["step"] <= step], own.assign(step=own["step"] + step)]
+    )
 
 
 def read_runs(results: Path) -> list[dict[str, Any]]:
+    """Every run with a ``model.zip``; dead runs only lend their history to resumed runs."""
     runs = []
     for run_file in sorted(results.glob("*/*/run.yaml")):
         run_dir, config = run_file.parent, load_config(run_file)
-        match = SEED_SUFFIX.search(run_dir.name)
-        trained_steps, curve = training_curve(run_dir)
+        family, seed, pilot = parse_name(run_dir.name)
         runs.append(
             {
                 "run": f"{run_dir.parent.name}/{run_dir.name}",
                 "group": run_dir.parent.name,
-                "family": SEED_SUFFIX.sub("", run_dir.name, count=1),
-                "seed": int(match.group(1)) if match else config.get("seed"),
+                "name": run_dir.name,
+                "family": family,
+                "seed": config.get("seed") if seed is None else seed,
+                "pilot": pilot,
                 "algorithm": config.get("algorithm"),
                 "scene": scene(config.get("environment") or {}),
                 "total_timesteps": config.get("total_timesteps"),
-                "trained_steps": trained_steps,
                 "commit": config.get("commit"),
-                "curve": curve,
+                "alive": (run_dir / "model.zip").is_file(),
+                "init": checkpoint_init(config),
+                "history": training_episodes(run_dir),
                 "episodes": {
                     folder.name: pd.read_csv(folder / "episodes.csv")
                     for folder in sorted(run_dir.glob("evaluation*"))
@@ -124,6 +177,24 @@ def read_runs(results: Path) -> list[dict[str, Any]]:
                 },
             }
         )
+    by_name = {(run["group"], run["name"]): run for run in runs}
+    for run in runs:
+        init = run.pop("init")
+        run["parent"] = by_name.get((run["group"], init[0])) if init else None
+        run["resumed_at"] = init[1] if run["parent"] else 0
+        run["resumed_from"] = run["parent"]["name"] if run["parent"] else None
+    for run in runs:
+        run["trained_steps"], episodes = history(run)
+        run["curve"] = curve(episodes)
+        run["total_timesteps"] = (run["total_timesteps"] or 0) + run["resumed_at"]
+    if dead := [run["run"] for run in runs if not run["alive"]]:
+        print(f"skipped {len(dead)} runs without model.zip: {', '.join(dead)}")
+    runs = [run for run in runs if run["alive"]]
+    seeds: dict[tuple[str, Any], str] = {}
+    for run in runs:
+        key = (run["group"], run["family"], run["seed"])
+        if not run["pilot"] and seeds.setdefault(key, run["run"]) != run["run"]:
+            print(f"{run['run']} and {seeds[key]} are both seed {run['seed']} of {run['family']}")
     order = {group: (group != "release-models", group) for group in {r["group"] for r in runs}}
     first: dict[str, str] = {}
     for run in sorted(runs, key=lambda r: order[r["group"]]):
@@ -199,6 +270,7 @@ def metric_rows(run: dict[str, Any]) -> list[dict[str, Any]]:
 
 def run_table(runs: list[dict[str, Any]], evaluations: pd.DataFrame) -> pd.DataFrame:
     keys = ("run", "family", "seed", "algorithm", "scene", "total_timesteps", "trained_steps")
+    keys += ("resumed_from", "pilot")
     rows = []
     for run in runs:
         row = {key: run[key] for key in keys} | {"commit": run["commit"]}
@@ -299,8 +371,8 @@ def family_styles(families: Sequence[str]) -> dict[str, dict[str, Any]]:
     return {
         family: {
             "color": PALETTE[i % len(PALETTE)],
-            "linestyle": "-" if i < len(PALETTE) else "--",
-            "hatch": None if i < len(PALETTE) else "//",
+            "linestyle": LINESTYLES[i // len(PALETTE) % len(LINESTYLES)],
+            "hatch": HATCHES[i // len(PALETTE) % len(HATCHES)],
         }
         for i, family in enumerate(families)
     }
@@ -373,7 +445,7 @@ def plot_learning_curves(runs: list[dict[str, Any]], styles: dict, figures: Path
             xscale="log",
             xlabel="environment steps",
             ylabel=f"training success per {BIN // 1000}k steps",
-            ylim=(0, 1),
+            ylim=(-0.02, 1),  # a curve at 0 stays visible above the axis line
             title=f"Learning curves, {scene_name} (mean and min-max over seeds)",
         )
         ax.grid(alpha=0.3)
@@ -382,21 +454,19 @@ def plot_learning_curves(runs: list[dict[str, Any]], styles: dict, figures: Path
     return paths
 
 
+def definitions(families: pd.DataFrame, family: str, stable: str, loose: str) -> list:
+    """Loose, strict and stable success stats: the three rates of the stable-termination folder,
+    or only the loose folder's rate when there is no stable folder."""
+    stats = [stat(families, family, stable, f"success_{d}_rate") for d in DEFINITIONS]
+    stats[0] = stats[0] or stat(families, family, loose, "success_rate")
+    return stats
+
+
 def plot_success_by_definition(families: pd.DataFrame, names: list[str], figures: Path) -> Path:
-    definitions = {
-        "loose": ("evaluation-stable", "success_loose_rate"),
-        "strict": ("evaluation-stable", "success_strict_rate"),
-        "stable": ("evaluation-stable", "success_stable_rate"),
-    }
-    series = {
-        definition: [stat(families, family, *source) for family in names]
-        for definition, source in definitions.items()
-    }
-    # Without evaluation-stable/ only the loose definition of evaluation/ exists.
-    series["loose"] = [
-        s or stat(families, family, "evaluation", "success_rate")
-        for s, family in zip(series["loose"], names, strict=True)
+    by_family = [
+        definitions(families, family, "evaluation-stable", "evaluation") for family in names
     ]
+    series = {d: [stats[i] for stats in by_family] for i, d in enumerate(DEFINITIONS)}
     series = {definition: stats for definition, stats in series.items() if any(stats)}
     fig, ax = plt.subplots(figsize=(max(7, 0.6 * len(names)), 4))
     grouped_bars(ax, names, series, family_styles(list(series)))
@@ -405,54 +475,94 @@ def plot_success_by_definition(families: pd.DataFrame, names: list[str], figures
     return save(fig, figures / "success_by_definition.png")
 
 
+def heldout_scene(evaluation: str) -> str | None:
+    """``vehicles_count=10`` for ``evaluation-vehicles_count=10`` and its ``evaluation-stable-``
+    variant; None for the training scene, noise levels and success-definition overrides."""
+    name = evaluation.removeprefix("evaluation-").removeprefix("stable-")
+    if "=" not in name or name.startswith(("observation_noise=", "success_")):
+        return None
+    return name
+
+
+def natural(name: str) -> str:
+    """Sort key that puts ``vehicles_count=5`` before ``vehicles_count=10``."""
+    return re.sub(r"\d+", lambda match: match.group().zfill(6), name)
+
+
 def plot_heldout_scenes(families: pd.DataFrame, styles: dict, figures: Path) -> Path:
-    folders = sorted(e for e in families.index.unique("evaluation") if "=" in e)
+    scenes = {s for e in families.index.unique("evaluation") if (s := heldout_scene(e))}
+    scenes = sorted(scenes, key=natural)
     series = {
-        family: [stat(families, family, folder, "success_rate") for folder in folders]
+        family: [
+            definitions(families, family, f"evaluation-stable-{s}", f"evaluation-{s}")
+            for s in scenes
+        ]
         for family in styles
     }
-    series = {family: stats for family, stats in series.items() if any(stats)}
-    fig, ax = plt.subplots(figsize=(min(16, max(7, 0.2 * len(folders) * len(series))), 4))
+    series = {family: stats for family, stats in series.items() if any(map(any, stats))}
+    width = min(16, max(7, 0.2 * len(scenes) * len(series)))
+    fig, axes = plt.subplots(3, 1, figsize=(width, 9), sharex=True)
+    for i, (ax, definition) in enumerate(zip(axes, DEFINITIONS, strict=True)):
+        if series:
+            grouped_bars(
+                ax, scenes, {f: [s[i] for s in stats] for f, stats in series.items()}, styles
+            )
+        ax.set_ylabel(f"{definition} success")
+        ax.label_outer()
     if series:
-        grouped_bars(ax, [f.removeprefix("evaluation-") for f in folders], series, styles)
-        ax.legend(fontsize=7, loc="upper left", bbox_to_anchor=(1.01, 1))
-    ax.set(ylabel="success rate", title="Held-out scenes (95% bootstrap interval over seeds)")
+        axes[0].legend(fontsize=7, loc="upper left", bbox_to_anchor=(1.01, 1))
+    axes[0].set_title("Held-out scenes (95% bootstrap interval over seeds)")
     return save(fig, figures / "heldout_scenes.png")
 
 
 def plot_noise(families: pd.DataFrame, styles: dict, figures: Path) -> Path:
-    fig, ax = plt.subplots(figsize=(7, 4))
+    # Per noise level the stable-termination and the loose-only folder; the training scene is 0.
+    folders: dict[float, dict[str, str]] = {
+        0.0: {"stable": "evaluation-stable", "loose": "evaluation"}
+    }
+    for evaluation in families.index.unique("evaluation"):
+        if match := NOISE_FOLDER.match(evaluation):
+            kind = "stable" if evaluation.startswith("evaluation-stable") else "loose"
+            folders.setdefault(float(match.group(1)), {})[kind] = evaluation
+    levels = sorted(folders)
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4), sharey=True)
     for family, style in styles.items():
-        levels = sorted(
-            (float(match.group(1)), evaluation)
-            for evaluation in families.index.unique("evaluation")
-            if (match := NOISE_FOLDER.match(evaluation))
-            and stat(families, family, evaluation, "success_rate")
+        stats = [
+            definitions(families, family, folders[x].get("stable", ""), folders[x].get("loose", ""))
+            for x in levels
+        ]
+        for i, ax in enumerate(axes):
+            points = [(x, s[i]) for x, s in zip(levels, stats, strict=True) if s[i]]
+            if not any(x > 0 for x, _ in points):
+                continue
+            x = [level for level, _ in points]
+            ax.plot(
+                x,
+                [s[0] for _, s in points],
+                marker="o",
+                markersize=4,
+                label=family,
+                color=style["color"],
+                linestyle=style["linestyle"],
+            )
+            ax.fill_between(
+                x,
+                [s[1] for _, s in points],
+                [s[2] for _, s in points],
+                color=style["color"],
+                alpha=0.15,
+            )
+    for ax, definition in zip(axes, DEFINITIONS, strict=True):
+        ax.set(
+            xlabel="observation noise (fraction of each feature's scale)",
+            ylim=(0, 1.05),
+            title=f"{definition} success",
         )
-        if not levels:
-            continue
-        stats = [stat(families, family, evaluation, "success_rate") for _, evaluation in levels]
-        x = [level for level, _ in levels]
-        ax.plot(
-            x,
-            [s[0] for s in stats],
-            marker="o",
-            markersize=4,
-            label=family,
-            color=style["color"],
-            linestyle=style["linestyle"],
-        )
-        ax.fill_between(
-            x, [s[1] for s in stats], [s[2] for s in stats], color=style["color"], alpha=0.15
-        )
-    ax.set(
-        xlabel="observation noise (fraction of each feature's scale)",
-        ylabel="success rate",
-        ylim=(0, 1.05),
-        title="Robustness to sensor noise (95% bootstrap interval over seeds)",
-    )
-    ax.grid(alpha=0.3)
-    ax.legend(fontsize=7)
+        ax.grid(alpha=0.3)
+    axes[0].set_ylabel("success rate")
+    if axes[0].lines:
+        axes[0].legend(fontsize=7)
+    fig.suptitle("Robustness to sensor noise (95% bootstrap interval over seeds)")
     return save(fig, figures / "noise.png")
 
 
@@ -538,6 +648,8 @@ def runs_markdown(runs_table: pd.DataFrame, evaluations: pd.DataFrame) -> str:
             "steps": run.total_timesteps,
             "trained": run.trained_steps,
             "commit": str(run.commit)[:7],
+            "resumed from": run.resumed_from,
+            "pilot": run.pilot,
             "episodes": int(run.episodes) if pd.notna(getattr(run, "episodes", None)) else "-",
         }
         if run.run in wilson_by_run.index:
@@ -659,10 +771,11 @@ def report(results: Path, pairs: Sequence[str] = DEFAULT_PAIRS, doc: Path | None
     tables, figures = results / "tables", results / "figures"
     tables.mkdir(parents=True, exist_ok=True)
     figures.mkdir(parents=True, exist_ok=True)
+    compared = [run for run in runs if not run["pilot"]]
     evaluations = pd.DataFrame([row for run in runs for row in metric_rows(run)])
     runs_table = run_table(runs, evaluations)
-    families = family_table(evaluations)
-    paired = pd.DataFrame(paired_rows(runs, pairs), columns=PAIRED_COLUMNS)
+    families = family_table(evaluations[evaluations["run"].isin([r["run"] for r in compared])])
+    paired = pd.DataFrame(paired_rows(compared, pairs), columns=PAIRED_COLUMNS)
     for name, table in (
         ("runs", runs_table),
         ("evaluations", evaluations),
@@ -670,15 +783,15 @@ def report(results: Path, pairs: Sequence[str] = DEFAULT_PAIRS, doc: Path | None
         ("paired", paired),
     ):
         table.to_csv(tables / f"{name}.csv", index=False)
-    names = sorted({run["family"] for run in runs})
+    names = sorted({run["family"] for run in compared})
     styles = family_styles(names)
     indexed = families.set_index(["family", "evaluation", "metric"]).sort_index()
     figure_paths = [
-        *plot_learning_curves(runs, styles, figures),
+        *plot_learning_curves(compared, styles, figures),
         plot_success_by_definition(indexed, names, figures),
         plot_heldout_scenes(indexed, styles, figures),
         plot_noise(indexed, styles, figures),
-        plot_final_errors(runs, styles, figures),
+        plot_final_errors(compared, styles, figures),
     ]
     doc.parent.mkdir(parents=True, exist_ok=True)
     doc.write_text(

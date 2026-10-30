@@ -7,8 +7,9 @@ commit, environment config, algorithm config and any curriculum) and one trainin
 environments in parallel processes. ``--set success_reward=5`` trains on a changed
 environment, which ``run.yaml`` records; ``--curriculum`` overrides keys stage by stage.
 ``--init <run>`` fine-tunes that run's model instead of starting from scratch;
-``--checkpoint-every`` saves to ``<run>/checkpoints/``, so a crashed run can resume with
-``--init <checkpoint>.zip``.
+``--checkpoint-every`` saves the model and, for SAC and DDPG, the replay buffer to
+``<run>/checkpoints/``, so a crashed run resumes with its experience through
+``--init <checkpoint>.zip --timesteps <remaining>``.
 """
 
 import argparse
@@ -30,6 +31,12 @@ from autonomous_parking.utils.config import load_config
 ALGORITHMS = {"ppo": PPO, "sac": SAC, "ddpg": DDPG}
 RUN_FILE = "run.yaml"
 MODEL_FILE = "model.zip"
+
+
+def replay_buffer_path(checkpoint: Path) -> Path:
+    """The replay buffer CheckpointCallback saves next to ``rl_model_<N>_steps.zip``."""
+    name = checkpoint.name.replace("rl_model_", "rl_model_replay_buffer_", 1)
+    return checkpoint.with_name(name).with_suffix(".pkl")
 
 
 def git_commit() -> str | None:
@@ -150,6 +157,14 @@ def train(
         common.pop("policy_kwargs", None)
         path = init / MODEL_FILE if init.is_dir() else init
         model = ALGORITHMS[algo].load(path, env=env, **common)
+        buffer = replay_buffer_path(path)
+        if buffer.exists() and hasattr(model, "load_replay_buffer"):
+            # A checkpoint saved with its experience: resume the run instead of fine-tuning it.
+            model.load_replay_buffer(buffer)
+            run = yaml.safe_load((run_dir / RUN_FILE).read_text(encoding="utf-8"))
+            transitions = int(model.replay_buffer.size())
+            run["replay_buffer"] = {"path": str(buffer), "transitions": transitions}
+            (run_dir / RUN_FILE).write_text(yaml.safe_dump(run, sort_keys=False), encoding="utf-8")
     else:
         model = ALGORITHMS[algo](settings["policy"], env, **common)
     callbacks = []
@@ -158,7 +173,11 @@ def train(
     if checkpoint_every:
         # save_freq counts vectorized steps, each of which is n_envs environment steps.
         callbacks.append(
-            CheckpointCallback(max(checkpoint_every // n_envs, 1), str(run_dir / "checkpoints"))
+            CheckpointCallback(
+                max(checkpoint_every // n_envs, 1),
+                str(run_dir / "checkpoints"),
+                save_replay_buffer=True,
+            )
         )
     model.learn(timesteps, callback=callbacks, tb_log_name=name)
     model.save(run_dir / MODEL_FILE)

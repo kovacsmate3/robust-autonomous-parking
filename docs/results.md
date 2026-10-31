@@ -629,3 +629,73 @@ against 73.5%). Successful parks are no straighter: 8.4° against 7.9°. From a 
 parks less often, 57.3% against 71.5%, and all three seeds score below all six baseline runs.
 It also learns more slowly and still crashes in 18% of training episodes at the end, against
 4%.
+
+## Final runs: obstacles and sensor noise in training (#30)
+
+SAC+HER and DDPG+HER trained on `configs/environment_obstacles_strict.yaml` (10 parked cars, 5
+trees, 20 m ego-frame LiDAR, strict success, reverse parking accepted) for 150 000 steps, and
+SAC+HER trained on `configs/environment_strict.yaml` with Gaussian position noise
+(`observation_noise` 0.005, 0.01, 0.02 = 0.5, 1, 2 m), three seeds each. Commit `0364528` (the
+`-dirty` in `run.yaml` is an untracked `.claude/` folder only), one machine (Windows host, AMD RX
+6700 XT, ROCm PyTorch), three or four runs at a time; an obstacle run took about 2.5 to 3 hours, a 100k
+noise run about 1.3 hours. Models, run files, monitor CSVs and every evaluation are in the
+[`models-final` release](https://github.com/adorjannm/EIENAP9-project/releases/tag/models-final).
+
+```bash
+uv run poe train --algo sac --seed 0 --env-config configs/environment_obstacles_strict.yaml \
+  --timesteps 150000 --checkpoint-every 10000 --name sac-her-obstacles-strict-150k-seed0
+uv run poe train --algo sac --seed 0 --env-config configs/environment_strict.yaml \
+  --set observation_noise=0.005 --timesteps 100000 --name sac-her-strict-noise005-100k-seed0
+uv run poe evaluate --run results/models/sac-her-obstacles-strict-150k-seed0 --termination stable
+```
+
+Stable success (strict pose held for 1 s) on each model's training scene, per seed:
+
+| Family | Seed 0 | Seed 1 | Seed 2 | Mean | Collision |
+| --- | --- | --- | --- | --- | --- |
+| SAC+HER, obstacles, 150k | 78% | 28% | 68% | **58.0%** | 29.3% |
+| DDPG+HER, obstacles, 150k | 53% | 30% | 0% | 27.7% | 45.0% |
+| SAC+HER, strict scene, no noise (`models-sac-strict`) | 76% | 68% | 75% | **73.0%** | 4.3% |
+| SAC+HER, strict scene, 0.5 m noise, 100k | 12% | 32% | 13% | 19.0% | 26.3% |
+| SAC+HER, strict scene, 1 m noise, 100k | 6% | 3% | 3% | 4.0% | 56.0% |
+| SAC+HER, strict scene, 2 m noise, 50k | 0% | 1% | 1% | 0.7% | 78.0% |
+
+**Obstacle retraining gives the best single model but not a better family.** SAC+HER seed 0
+parks stably in 78% of obstacle episodes and in 85% of empty-lot episodes, the best results of
+the project. Over three seeds, though, SAC+HER retrained on obstacles (58.0%) only matches the
+empty-lot strict SAC+HER placed among the same 10 cars and 5 trees without LiDAR (55.3%, below):
+the spread between seeds (up to 53 points) dominates. SAC+HER beats DDPG+HER here as everywhere
+with the strict check.
+
+**Noise in training prevents learning.** Training success, averaged over seeds, never passes 22% at
+any noise level, against 65% without noise at 50k steps; the 1 and 2 m runs crash in 52 to 74% of episodes even
+when evaluated without noise, the 0.5 m runs mostly time out. The robust policy is the one trained
+without noise (77% stable at 1 m and 53% at 2 m of evaluation noise).
+
+### Unseen scenes and sensor noise for the strict-scene families
+
+Every strict-scene family of the `models-sac-strict`, `models-ddpg-strict` and
+`models-ppo-strict` releases, evaluated with `--termination stable` on the six held-out scenes
+and three noise levels (folders `evaluation-stable-<KEY>=<VALUE>/`, also in the `models-final`
+release), together with the new runs. Stable success, mean of 3 seeds; the noise columns are
+measured on each model's training scene:
+
+| Trained on | Training scene | 5 cars | 10 cars | 5 trees | 10 cars + 5 trees | Random start | Random start + 10 cars | Noise 1 m | Noise 2 m | Noise 5 m |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| SAC+HER, strict scene | 73.0 | 70.3 | 68.0 | 64.7 | 55.3 | 39.3 | 39.3 | 76.7 | 53.0 | 2.7 |
+| SAC, strict scene | 17.7 | 17.3 | 17.3 | 17.0 | 14.3 | 6.0 | 6.0 | 24.0 | 20.0 | 2.3 |
+| DDPG+HER, strict scene | 15.0 | 14.7 | 14.3 | 14.3 | 12.7 | 9.0 | 10.7 | 23.3 | 17.0 | 1.0 |
+| DDPG, strict scene | 5.7 | 5.7 | 5.7 | 5.3 | 4.7 | 0.7 | 0.3 | 11.7 | 13.0 | 2.0 |
+| PPO, strict scene, 3M | 6.0 | 6.0 | 6.0 | 5.3 | 5.7 | 2.7 | 3.3 | 5.7 | 11.3 | 3.0 |
+| SAC+HER, random starts¹ | 48.0 | 43.7 | 36.7 | 39.7 | 34.0 | — | — | 36.7 | 7.3 | 0.0 |
+| SAC+HER, obstacles, 150k² | 58.0 | 62.7 | — | — | 58.0 | 36.0 | — | 58.0 | 44.3 | — |
+| DDPG+HER, obstacles, 150k² | 27.7 | 30.0 | — | — | 27.7 | 16.0 | — | 33.7 | 21.0 | — |
+
+¹ Every scene from random starts; from the fixed start it parks in 68.0%.
+² The training scene is 10 cars + 5 trees; in the empty lot they park in 69.0% (SAC+HER) and 40.0%
+(DDPG+HER).
+
+SAC+HER leads every scene up to 2 m of noise; the other strict-scene families stay within a few
+points of each other, and at 5 m every family is at 0 to 3%. Strict-scene SAC+HER is ahead except
+among obstacles, where the obstacle-trained SAC+HER is level with it, and from random starts,
+where the random-start-trained SAC+HER leads (48.0% against 39.3%).

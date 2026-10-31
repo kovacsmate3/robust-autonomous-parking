@@ -28,9 +28,12 @@ every finding marked "v2" in the last column; the PR body lists what changed.
   and the table "Unseen scenes and sensor noise for the strict-scene families", recorded by
   adorjannm from his own machine on 2026-10-31 and backed by the `models-final` release
   (`models-obstacles-strict-150k.zip` 125 MB, `models-noise-training.zip` 214 MB,
-  `strict-families-heldout-noise-evaluations.zip` 1.5 MB). Those runs and evaluation folders
-  are not in the laptop's `results/` tree, so none of their numbers can be reproduced here
-  (see M1).
+  `strict-families-heldout-noise-evaluations.zip` 1.5 MB). PR #71 merged that branch into
+  `main` on 2026-10-31 at 10:49, after this audit started, so the section is now on `main`.
+  Those runs and evaluation folders are not in the laptop's `results/` tree, so none of their
+  numbers can be reproduced here (see M1). The v1 `deliverables/` folder that #71 added
+  (`report_final.tex`, `slides_final.tex`, `build.sh`, the v1 PDFs and slide figures) is
+  replaced by this one; `plot_training.py` is kept because it draws the figure of slide B4.
 
 Severity: **wrong** (a statement the sources contradict), **misleading** (true but likely to
 be misread, or unverifiable), **missing** (required by the brief or the course and absent),

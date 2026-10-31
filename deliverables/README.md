@@ -13,6 +13,7 @@ is the audit of the v1 submission that this version replaces.
 | `media/trained/` | the 30 `poe watch --gif` GIFs of `results/videos/` |
 | `media/comparison-seed*.gif` | side-by-side GIFs from `scripts/make_keyframes.py` |
 | `zip-README.md` | the README that goes into the ZIP |
+| `plot_training.py` | draws `training_obstacles_noise.png` from the `models-final` runs (adorjannm's script of PR #71; needs those runs under `results/models/`) |
 
 The figures the two documents share with `poe report` (`success_by_definition.png`,
 `heldout_scenes.png`, `noise.png`, `final_errors.png`, `learning_curves_*.png`,
@@ -20,8 +21,8 @@ The figures the two documents share with `poe report` (`success_by_definition.pn
 
 Every number in both documents comes from `docs/research-questions.md`, `docs/results.md`
 and `docs/results-generated.md` (PRs #61 and #67) and, for the primary sets' held-out, noise,
-obstacle and noise-in-training results, from `docs/results.md` on `feature/final` (the
-`models-final` release). Nothing was re-trained or re-evaluated: the figure scripts read the
+obstacle and noise-in-training results, from the section "Final runs" of `docs/results.md`
+(PR #71, the `models-final` release). Nothing was re-trained or re-evaluated: the figure scripts read the
 per-episode CSVs and monitor files of the existing runs, and `render_rollouts.py` only replays
 saved models to draw them.
 

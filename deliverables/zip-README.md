@@ -15,6 +15,7 @@ Repository: `github.com/adorjannm/EIENAP9-project` (trained models in its `model
 | `configs/` | environment scenes (empty lot, strict, obstacles, strict obstacles, curriculum) and algorithm settings (PPO, SAC, DDPG; `*_plain` = without HER) |
 | `scripts/` | smoke test, interactive viewer, human demonstrations and behavioural cloning, the obstacle batch, and the figure scripts (`render_rollouts.py`, `make_keyframes.py`, `plot_deliverables.py`, `build_deliverable.py`) |
 | `tests/` | the test suite (`uv run poe test`) |
+| `COMMIT` | the repository commit this archive was packed from; `poe train` records it in each run's `run.yaml` when there is no git checkout |
 | `latex/figures/` | every figure the report and slides include (`poe report` figures and the ones made by the figure scripts) |
 | `media/stable/` | GIFs and trajectory CSVs of the trained agents under the stable protocol (the episode goes on past the first touch): PPO 3M, SAC+HER, SAC, DDPG+HER, DDPG, strict-scene SAC+HER (primary and laptop), strict-scene SAC, random-start SAC+HER; test seeds 1 000 000 to 1 000 004 (8 seeds for the three headline models) |
 | `media/trained/` | the 30 original `poe watch --gif` GIFs (each run's own termination, camera following the car) |

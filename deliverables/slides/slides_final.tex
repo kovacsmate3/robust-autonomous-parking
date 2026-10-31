@@ -1,0 +1,246 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme{default}
+\usecolortheme{seahorse}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\graphicspath{{figures/}}
+\newcommand{\pend}[1]{\textcolor{red}{[#1]}}
+\newcommand{\best}[1]{\textbf{\textcolor{teal!70!black}{#1}}}
+\setbeamerfont{frametitle}{size=\large}
+\setlength{\leftmargini}{1.2em}
+
+\title{Robust Autonomous Parking with Deep RL}
+\subtitle{PPO vs SAC vs DDPG in HighwayEnv's parking lot}
+\author{Adorján Nagy-Mohos \and Sándor Baranyi \and Máté Kovács}
+\date{}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\centering\small
+\begin{tabular}{lll}\toprule
+ & Section & Presenter \\\midrule
+A & Problem, environment, PPO & Adorján Nagy-Mohos \\
+B & SAC, HER, training strategies & Sándor Baranyi \\
+C & DDPG, evaluation, comparison & Máté Kovács \\\bottomrule
+\end{tabular}
+\end{frame}
+
+% ---------------------------------------------------------------- A
+\begin{frame}{A1. The task and the environment}
+\begin{columns}[T]
+\begin{column}{0.6\textwidth}\small
+\begin{itemize}
+\item \textbf{Task:} park the car in a random goal spot. HighwayEnv \texttt{parking-v0}, wrapped as
+  \texttt{RobustParkingEnv} (identical by default).
+\item \textbf{Observation:} car and goal pose ($x, y, v_x, v_y, \cos h, \sin h$); 16-ray LiDAR (20\,m) when obstacles are used.
+\item \textbf{Action:} acceleration $\pm5$\,m/s$^2$, steering $\pm45^\circ$, at 5\,Hz.
+\item \textbf{Reward:} $-(w\cdot|s-g|)^{0.5}$, $-5$ on a crash; velocity weight 0.
+\item \textbf{Opt-in:} parked cars, trees, random starts, sensor noise, reward variants, curriculum.
+\item \textbf{Three success definitions:}
+  \begin{itemize}\footnotesize
+  \item \emph{loose}: HighwayEnv's check, speed ignored, up to 4.8\,m off
+  \item \emph{strict}: $\le$1\,m, $\le10^\circ$, $\le$0.5\,m/s
+  \item \emph{stable}: strict held for 1\,s
+  \end{itemize}
+\end{itemize}
+\end{column}
+\begin{column}{0.38\textwidth}
+\includegraphics[width=\linewidth]{environment-start.png}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{A2. PPO: tuned until it parks --- by the loose check}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}\small
+\begin{itemize}
+\item SB3 default PPO, 200k steps: \textbf{0\,\%} success.
+\item Tuned PPO (lr $10^{-3}$, 8 envs, batch 64): \textbf{3M steps} per run.
+\item 50\,\% training success only after 820k steps.
+\end{itemize}
+\vspace{4pt}
+\begin{tabular}{lrrr}\toprule
+PPO, 3 seeds & Loose & Stable & Collision \\\midrule
+Test, 100 seeds & \best{96.3\,\%} & 0.0\,\% & 99.7\,\% \\\bottomrule
+\end{tabular}
+\vspace{4pt}
+\begin{itemize}
+\item It crosses the goal at \textbf{9.5\,m/s}. If the episode continues, it hits the wall.
+\end{itemize}
+\end{column}
+\begin{column}{0.5\textwidth}
+\includegraphics[width=\linewidth]{learning_curves_empty-lot.png}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{A3. RQ1: the success definition decides the winner}
+\begin{columns}[T]
+\begin{column}{0.62\textwidth}\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{clll}\toprule
+Rank & Loose & Strict & Stable \\\midrule
+1 & \best{PPO 96.3} & \best{SAC+HER 63.7} & \best{SAC+HER 48.3} \\
+2 & SAC+HER 92.7 & DDPG+HER 44.7 & DDPG+HER 32.0 \\
+3 & SAC 91.3 & SAC 29.3 & SAC 11.7 \\
+4 & DDPG 80.3 & DDPG 22.3 & DDPG 11.0 \\
+5 & DDPG+HER 75.0 & PPO 0.0 & PPO 0.0 \\\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.36\textwidth}\small
+\begin{itemize}
+\item Success in \%, mean of 3 seeds, empty lot.
+\item Not a seed artefact: every PPO seed 0\,\% strict, every SAC+HER seed 59--71\,\%.
+\item Paired on the same 100 scenarios: McNemar $p<0.05$ in all 9 seed pairs.
+\end{itemize}
+\end{column}
+\end{columns}
+\vspace{10pt}
+\begin{block}{Lesson}
+Define ``parked'' before training. The loose check hides a drive-through.
+\end{block}
+\end{frame}
+
+% ---------------------------------------------------------------- B
+\begin{frame}{B1. SAC, HER and the shared pipeline}
+\small
+\begin{itemize}
+\item \textbf{SAC:} off-policy actor-critic with entropy bonus; $3\times512$ networks, batch 1024,
+  lr $10^{-3}$, $\gamma=0.95$, \textbf{50k steps}. DDPG uses the same settings.
+\item \textbf{HER:} each transition is relabelled 4 times with a goal reached later in the episode
+  (\texttt{future}); a failed episode becomes a success for another goal.
+\item \textbf{Why it makes agents stop (hypothesis):} relabelled transitions keep their stored
+  \texttt{done} flag, so standing at a goal looks like a state worth $\approx0$ per step.
+\end{itemize}
+\vspace{6pt}
+\begin{block}{One pipeline for every family}\footnotesize
+\texttt{configs/*.yaml} $\rightarrow$ \texttt{poe train --algo sac --seed 0..2} $\rightarrow$
+\texttt{model.zip, run.yaml} (seed, commit, configs) $\rightarrow$
+\texttt{poe evaluate --termination stable} (100 fixed test seeds) $\rightarrow$
+\texttt{poe report} (tables, figures)
+\end{block}
+\end{frame}
+
+\begin{frame}{B2. Training strategies: a reward that asks for a stop, random starts}
+\begin{columns}[T]
+\begin{column}{0.6\textwidth}\scriptsize
+\setlength{\tabcolsep}{4pt}
+Strict scene: $v_x, v_y$ weighted 0.05, episode ends only at a strict pose. SAC, 50k, 3 seeds.\\[4pt]
+\begin{tabular}{lrrr}\toprule
+Family & Strict & Stable & Collision \\\midrule
+SAC+HER, baseline reward & 63.7 & 48.3 & 30.0 \\
+SAC, baseline reward & 29.3 & 11.7 & 47.7 \\
+\textbf{SAC+HER, strict scene} & \best{75.7} & \best{73.0} & \best{4.3} \\
+SAC, strict scene & 19.7 & 17.7 & 35.3 \\
+SAC+HER, random starts (fixed start) & 72.7 & 68.0 & 16.3 \\
+\quad the same, from random starts & 52.0 & 48.0 & 32.3 \\\bottomrule
+\end{tabular}\\[4pt]
+Reward variants (success bonus, heading weight): \textbf{worse} (37--39\,\% stable).
+\end{column}
+\begin{column}{0.4\textwidth}
+\includegraphics[width=\linewidth]{learning_curves_empty-lot-strict.png}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{B3. Training with obstacles and with sensor noise}
+\begin{columns}[T]
+\begin{column}{0.54\textwidth}\scriptsize
+\textbf{Obstacles:} 10 parked cars, 5 trees, LiDAR, strict check, 150k steps. Stable success:\\[3pt]
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrr}\toprule
+ & Obstacles & Empty lot & Per seed \\\midrule
+\textbf{SAC+HER, obstacles} & \best{58.0} & 69.0 & 78 / 28 / 68 \\
+DDPG+HER, obstacles & 27.7 & 40.0 & 53 / 30 / 0 \\
+SAC+HER, empty-lot strict & 55.3 & 73.0 & \\\bottomrule
+\end{tabular}\\[5pt]
+\textbf{Sensor noise in training} (SAC+HER, strict scene):\\[3pt]
+\begin{tabular}{lrr}\toprule
+Position noise in training & Stable & Collision \\\midrule
+none & \best{73.0} & 4.3 \\
+0.5\,m (100k steps) & 19.0 & 26.3 \\
+1\,m (100k steps) & 4.0 & 56.0 \\
+2\,m (50k steps) & 0.7 & 78.0 \\\bottomrule
+\end{tabular}
+\end{column}
+\begin{column}{0.44\textwidth}\scriptsize
+\includegraphics[width=\linewidth]{training_obstacles_noise.png}
+\begin{itemize}
+\item Best obstacle seed: \textbf{78\,\%} among obstacles, 85\,\% in the empty lot; on average
+  retraining only matches the zero-shot model.
+\item Noise in training \textbf{prevents learning}; train clean, test noisy (77\,\% / 53\,\% at 1 / 2\,m).
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- C
+\begin{frame}{C1. DDPG and the evaluation protocol}
+\begin{columns}[T]
+\begin{column}{0.58\textwidth}\small
+\begin{itemize}
+\item \textbf{DDPG} (the proposal's ``DPO''): deterministic actor-critic, Gaussian action noise 0.1,
+  SAC's settings, with and without HER.
+\item \textbf{Stable protocol:} one deterministic rollout per test seed (100 fixed seeds), ending on
+  crash, stable park or 100\,s; loose, strict, stable from the same trajectory.
+\item \textbf{Held-out scenes:} 5 / 10 cars, 5 trees, 10 cars + 5 trees, random start, random start
+  + 10 cars.
+\item \textbf{Sensor noise:} 1 / 2 / 5\,m position error (scaled on every feature).
+\item 3 training seeds per condition; final model, nothing tuned on test seeds.
+\end{itemize}
+\end{column}
+\begin{column}{0.42\textwidth}
+\includegraphics[width=\linewidth]{final_errors.png}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}{C2. RQ3: comparison, generalization and robustness}
+\scriptsize
+Stable success (\%), mean of 3 seeds. Noise columns on each model's training scene. $^\dagger$from random starts.\\[4pt]
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lrrrrrr}\toprule
+Trained on & Empty lot & 5 cars & 10 cars + 5 trees & Random start & Noise 1\,m & Noise 2\,m \\\midrule
+\textbf{SAC+HER, strict scene} & \best{73.0} & \best{70.3} & 55.3 & 39.3 & \best{76.7} & \best{53.0} \\
+SAC+HER, obstacles & 69.0 & 62.7 & \best{58.0} & 36.0 & 58.0 & 44.3 \\
+SAC+HER, random starts & 68.0 & 43.7$^\dagger$ & 34.0$^\dagger$ & \best{48.0}$^\dagger$ & 36.7 & 7.3 \\
+DDPG+HER, obstacles & 40.0 & 30.0 & 27.7 & 16.0 & 33.7 & 21.0 \\
+SAC, strict scene & 17.7 & 17.3 & 14.3 & 6.0 & 24.0 & 20.0 \\
+DDPG+HER, strict scene & 15.0 & 14.7 & 12.7 & 9.0 & 23.3 & 17.0 \\
+PPO, strict scene & 6.0 & 6.0 & 5.7 & 2.7 & 5.7 & 11.3 \\\bottomrule
+\end{tabular}
+\vspace{6pt}
+\begin{itemize}\small
+\item SAC+HER wins every column; the training strategy decides \emph{where} it is best.
+\item A policy that approaches slowly survives noise; nothing survives 5\,m.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{C3. Answers, limitations and lessons}
+\small
+\begin{itemize}
+\item \textbf{RQ1:} yes --- the loose check crowns PPO, strict and stable crown SAC+HER; HER is what
+  makes off-policy agents stop.
+\item \textbf{RQ2:} off-policy is 27$\times$ more sample-efficient; velocity reward + strict termination,
+  random starts and (for good seeds) obstacle retraining help; reward bonuses and noise in training do not.
+\item \textbf{RQ3:} SAC+HER on the strict scene is the most accurate, safest and most robust (73\,\%
+  stable, 4\,\% collisions, 53\,\% at 2\,m noise); trained with obstacles it is best among obstacles
+  (58\,\%, best seed 78\,\%); trained from random starts it generalizes best to new starts (48\,\%).
+\end{itemize}
+\vspace{4pt}
+\begin{block}{Limitations}\footnotesize
+3 seeds per condition, up to 53 points apart with obstacles; unequal budgets (PPO 3M vs 50--150k
+steps); strict thresholds are one choice.
+\end{block}
+\begin{block}{Lessons}\footnotesize
+Define success first. Relabel goals when the reward is sparse. Train clean, test noisy. Run more seeds than you think.
+\end{block}
+\end{frame}
+
+\end{document}

@@ -13,6 +13,7 @@ packed. The PDFs must be built first (see ``deliverables/README.md``).
 
 import argparse
 import re
+import subprocess
 import zipfile
 from pathlib import Path
 
@@ -70,6 +71,17 @@ def plan() -> dict[str, Path]:
     return entries
 
 
+def commit() -> str:
+    """The packed commit, so runs made from the archive record it in ``run.yaml``."""
+    result = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True
+    )
+    dirty = subprocess.run(
+        ["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True, check=True
+    )
+    return result.stdout.strip() + ("-dirty" if dirty.stdout.strip() else "")
+
+
 def build(output: Path) -> None:
     entries = plan()
     missing = [str(path) for path in entries.values() if not path.is_file()]
@@ -79,8 +91,9 @@ def build(output: Path) -> None:
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for archived, path in sorted(entries.items()):
             archive.write(path, f"{ARCHIVE_ROOT}/{archived}")
+        archive.writestr(f"{ARCHIVE_ROOT}/COMMIT", commit() + "\n")
     size = output.stat().st_size
-    print(f"{output}: {len(entries)} files, {size / 1e6:.1f} MB")
+    print(f"{output}: {len(entries) + 1} files, {size / 1e6:.1f} MB")
     if size > LIMIT:
         output.unlink()
         raise SystemExit(f"archive over the 50 MB limit ({size} bytes); removed")

@@ -10,9 +10,11 @@ from tensorboard.backend.event_processing.event_accumulator import EventAccumula
 
 from autonomous_parking.environments import RobustParkingEnv
 from autonomous_parking.evaluation.evaluate import NEVER, evaluate, run_episode
+from autonomous_parking.training import train as training
 from autonomous_parking.training.train import (
     MODEL_FILE,
     RUN_FILE,
+    git_commit,
     replay_buffer_path,
     stage_config,
     train,
@@ -120,6 +122,20 @@ def test_train_then_evaluate(algo: str, tmp_path: Path) -> None:
     )
     assert load_config(resumed / RUN_FILE)["replay_buffer"]["transitions"] > 0
     assert (resumed / MODEL_FILE).exists()
+
+
+def test_git_commit_falls_back_to_the_packed_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The submission archive has no .git; scripts/build_deliverable.py writes COMMIT instead.
+    def no_git(*args: object, **kwargs: object) -> None:
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(training.subprocess, "run", no_git)
+    monkeypatch.setattr(training, "COMMIT_FILE", tmp_path / "COMMIT")
+    assert git_commit() is None
+    (tmp_path / "COMMIT").write_text("0123abcd\n", encoding="utf-8")
+    assert git_commit() == "0123abcd"
 
 
 def test_train_rejects_unknown_environment_keys(tmp_path: Path) -> None:

@@ -31,6 +31,9 @@ from autonomous_parking.utils.config import load_config
 ALGORITHMS = {"ppo": PPO, "sac": SAC, "ddpg": DDPG}
 RUN_FILE = "run.yaml"
 MODEL_FILE = "model.zip"
+# Outside a git checkout (the submission archive), the commit the code was packed from:
+# scripts/build_deliverable.py writes it next to pyproject.toml.
+COMMIT_FILE = Path(__file__).resolve().parents[3] / "COMMIT"
 
 
 def replay_buffer_path(checkpoint: Path) -> Path:
@@ -40,7 +43,8 @@ def replay_buffer_path(checkpoint: Path) -> Path:
 
 
 def git_commit() -> str | None:
-    """Hash of the checked-out commit, ending in ``-dirty`` if there are uncommitted changes."""
+    """Hash of the checked-out commit, ending in ``-dirty`` if there are uncommitted changes;
+    without git, the commit recorded in ``COMMIT_FILE``, if any."""
 
     def git(*args: str) -> str:
         return subprocess.run(
@@ -50,6 +54,8 @@ def git_commit() -> str | None:
     try:
         return git("rev-parse", "HEAD") + ("-dirty" if git("status", "--porcelain") else "")
     except OSError, subprocess.CalledProcessError:
+        if COMMIT_FILE.is_file():
+            return COMMIT_FILE.read_text(encoding="utf-8").strip() or None
         return None
 
 

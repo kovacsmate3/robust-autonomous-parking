@@ -1,0 +1,140 @@
+% EIENAP9 project report (2 pages max). Build: see deliverables/README.md.
+% Every number comes from docs/research-questions.md, docs/results.md and
+% docs/results-generated.md (PRs #61 and #67) and from docs/results.md on feature/final
+% (adorjannm's primary-set held-out, noise, obstacle and noise-in-training runs); nothing was
+% re-trained or re-evaluated for this document.
+\documentclass[10pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=1.3cm,top=1.1cm,bottom=1.15cm]{geometry}
+\usepackage{multicol}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont=bf,skip=2pt]{caption}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{../figures/}{../../docs/figures/}}
+\setlength{\emergencystretch}{2em}
+\titlespacing*{\section}{0pt}{4pt}{1pt}
+\titleformat*{\section}{\normalsize\bfseries}
+\setlist{nosep,leftmargin=1.2em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{1.5pt}
+\newcommand{\pct}{\%}
+\newcommand{\pset}{\textsuperscript{P}}
+\newcommand{\rset}{\textsuperscript{R}}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Robust Autonomous Parking with Deep Reinforcement Learning}\\[1pt]
+  PPO, SAC and DDPG in HighwayEnv's parking lot --- EIENAP9 project report\\[1pt]
+  Adorján Nagy-Mohos, Sándor Baranyi, Máté Kovács\\[1pt]
+  {\small EIENAP9 -- Introduction to Reinforcement Learning $\cdot$ Autumn semester 2026/27 $\cdot$ Université Côte d'Azur}
+\end{center}
+\vspace{-8pt}
+
+\section{What we built}
+\textbf{Environment.} \texttt{RobustParkingEnv} subclasses HighwayEnv's \texttt{parking-v0}~[1] (unchanged by default, checked by a test) and adds opt-in features: parked cars and 2\,m trees, random start positions, a 16-ray LiDAR (60\,m world-frame, or 20\,m ego-frame) so the agent can see obstacles, Gaussian sensor noise on what the policy sees, reward variants (velocity weight, success bonus, heading weight), a stricter success check, and a curriculum over any config key. The observation is goal-conditioned (car and goal pose: $x, y, v_x, v_y, \cos h, \sin h$), the action is continuous acceleration ($\pm5$\,m/s$^2$) and steering ($\pm45^\circ$) at 5\,Hz in episodes of at most 100\,s (500 steps), and the reward is $-(w\cdot|s-g|)^{0.5}$ with $w=(1, 0.3, 0, 0, 0.02, 0.02)$ and $-5$ on a crash.
+\textbf{Algorithms.} PPO~[3], SAC~[4] and DDPG~[5] (the proposal's ``DPO'') from Stable-Baselines3~[2], SAC and DDPG with and without Hindsight Experience Replay (HER)~[6]. One shared pipeline (\texttt{poe train}, \texttt{poe evaluate}, \texttt{poe report}) records seed, commit and configs per run and evaluates every model deterministically on the same 100 test seeds; 3 training seeds per condition.
+\textbf{Metrics.} Success, collision and timeout rates, final position and heading error, speed, path length, on held-out scenes and under sensor noise. Success is judged three ways: \emph{loose} (HighwayEnv's own check, speed ignored, up to 4.8\,m along the spot), \emph{strict} ($\le$1\,m, $\le$10$^\circ$, $\le$0.5\,m/s) and \emph{stable} (strict held for 1\,s, i.e.\ 5 steps) --- all from one rollout that only ends on a crash, a stable park or the 100\,s limit.
+\textbf{Two sets.} The strict-scene and random-start families were trained twice with identical configs, seeds and code: a \emph{primary} set on one teammate's machine (\pset) and \emph{replications} on the laptop and a third machine (\rset). The same seed moves by up to 28 stable points between machines, so both are reported and only conclusions that hold in both are drawn.
+
+\section{RQ1 --- Does the success definition decide the winner? Is HER what makes agents stop?}
+\textbf{Yes to both.} By HighwayEnv's check tuned PPO (3M steps) wins with 96.3\pct; by the strict and stable checks it parks in \emph{no} episode: it crosses the spot at a median 9.5\,m/s and drives into the wall once the episode is allowed to continue (Fig.~\ref{fig:keyframes}). SAC+HER becomes the winner. HER separates stopping from driving through: without it SAC and DDPG reach 11.7\pct\ and 11.0\pct\ stable success. Once the reward also asks for a stop (velocity weight 0.05, strict termination: the ``strict scene''), SAC+HER reaches 73.0\pct\ stable with 4.3\pct\ collisions\pset{} (53.3\pct\ and 8.3\pct\rset), plain SAC 17.7\pct, DDPG+HER 15.0\pct\ and PPO 6.0\pct\ with 74.3\pct\ collisions (all \pset).
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{Success under the three definitions (\%, mean of 3 seeds, 100 test episodes each), empty lot. \emph{Touch speed}: median speed (m/s) at the first step that passes the loose check, over the episodes that reach it.}
+\label{tab:definitions}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Model & Loose & Strict & Stable & Collision & Touch speed\\
+\midrule
+PPO tuned, 3M steps & \textbf{96.3} & 0.0 & 0.0 & 99.7 & 9.53\\
+SAC+HER, 50k & 92.7 & \textbf{63.7} & \textbf{48.3} & 30.0 & 5.43\\
+SAC, 50k & 91.3 & 29.3 & 11.7 & 47.7 & 5.21\\
+DDPG+HER, 50k & 75.0 & 44.7 & 32.0 & 21.3 & 3.84\\
+DDPG, 50k & 80.3 & 22.3 & 11.0 & 29.7 & 5.13\\
+\midrule
+\multicolumn{6}{@{}l}{\emph{Trained on the strict scene (velocity weight 0.05, strict termination), primary set\pset}}\\
+SAC+HER, 50k & 85.0 & \textbf{75.7} & \textbf{73.0} & \textbf{4.3} & 0.47\\
+SAC, 50k & 26.0 & 19.7 & 17.7 & 35.3 & 0.45\\
+DDPG+HER, 50k & 22.0 & 16.7 & 15.0 & 18.7 & 0.33\\
+DDPG, 50k & 14.0 & 5.7 & 5.7 & 20.0 & 0.14\\
+PPO tuned, 3M steps & 12.7 & 6.0 & 6.0 & 74.3 & 0.23\\
+\bottomrule
+\end{tabular}
+\end{table}
+\vspace{-8pt}
+
+\section{RQ2 --- How do algorithms and training strategies affect performance and generalization?}
+\begin{itemize}
+\item \textbf{Algorithm.} Off-policy learning is decisive for sample efficiency: SAC reaches 50\pct\ training success after 30k environment steps, DDPG after 40k, tuned PPO after 820k; PPO was trained for 3M steps, 60$\times$ the off-policy budget (about even in wall-clock time), and PPO with SB3's default hyperparameters parks in 1.3\pct\ of test episodes after 200k steps (0\pct\ with the original $-500$ crash penalty). By stable success SAC+HER beats DDPG+HER on every scene we trained on.
+\item \textbf{Reward shaping.} A success bonus (+5) and a larger heading weight (0.1) made SAC+HER \emph{worse} (69.7\pct\ and 87.7\pct\ loose vs 91.0\pct\ for the six baseline runs; 37.0\pct\ and 39.0\pct\ stable vs 48.3\pct), likely because HER relabelling pays the bonus at every step at a relabelled goal. The velocity term with strict termination is the change that works: SAC+HER stable 48.3\pct$\to$73.0\pct, collisions 30.0\pct$\to$4.3\pct\pset{} (53.3\pct\ and 8.3\pct\rset).
+\item \textbf{Randomization: start positions.} Training from random starts lifts SAC+HER from 36.7\pct\ (fixed-start training, zero-shot) to 48.0\pct\ stable from random starts, and to 68.0\pct\ from the fixed start it never trained on, with half the collisions there (16.3\pct\ vs 30.0\pct)\pset{}; the replication agrees (48.7\pct\ and 63.0\pct\rset).
+\item \textbf{Randomization: obstacles.} Retrained among 10 parked cars and 5 trees with the 20\,m ego LiDAR, the strict check and 150k steps (\texttt{environment\_obstacles\_strict.yaml}, release \texttt{models-final}), SAC+HER parks stably in 58.0\pct\ of obstacle episodes (seeds 78 / 28 / 68) and DDPG+HER in 27.7\pct\ (53 / 30 / 0)\pset. The best seed is the best model of the project (78\pct\ among obstacles, 85\pct\ in the empty lot), but on average retraining only matches the empty-lot strict model placed among the same obstacles without ever seeing them (55.3\pct\pset): the spread between seeds dominates. At 50k steps retraining never helped.
+\item \textbf{Curriculum.} Fewer trees first helps SAC and DDPG without HER on the obstacle scene (12.7$\to$38.3\pct, 3.3$\to$21.7\pct\ loose); with HER the seed spread is larger than the effect.
+\item \textbf{Sensor noise in training.} Training SAC+HER on the strict scene with Gaussian position noise \emph{fails}, the more noise the worse: 19.0\pct\ stable on its noisy scene at 0.5\,m (seeds 12 / 32 / 13), 4.0\pct\ at 1\,m, 0.7\pct\ at 2\,m, against 73.0\pct\ without noise\pset. The policy trained without noise is the robust one: 76.7 / 53.0\pct\ stable at 1 / 2\,m of evaluation noise\pset{} (64.0 / 55.3\pct\rset).
+\end{itemize}
+
+\section{RQ3 --- Which combination is best?}
+No single combination wins on every criterion; SAC+HER is the algorithm in every winning combination:
+\begin{itemize}
+\item \textbf{Most accurate, safest, most robust to noise:} SAC+HER on the strict scene --- 73.0\pct\ stable with 4.3\pct\ collisions in the empty lot\pset{} (every seed above every seed of SAC+HER with the baseline reward, 51 / 53 / 41), 56.2\pct\ on average over six unseen scenes\pset, 76.7 / 53.0\pct\ stable at 1 / 2\,m of noise\pset{} against 34.0 / 11.0\pct\ for the baseline reward; the replication keeps the order (53.3\pct, 8.3\pct, 64.0 / 55.3\pct\rset).
+\item \textbf{Best among obstacles:} SAC+HER trained on the strict obstacle scene (58.0\pct\ stable, best seed 78\pct), level with the strict-scene model that never saw obstacles (55.3\pct)\pset.
+\item \textbf{Most generalizable to new starts:} SAC+HER trained from random starts (48.0\pct\ stable from random starts, 68.0\pct\ from the fixed start)\pset{} (48.7 / 63.0\pct\rset).
+\item \textbf{Most sample-efficient:} SAC (30k steps to 50\pct\ training success, 27$\times$ fewer than PPO); PPO touches the goal first (18 steps) but does not stop.
+\end{itemize}
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{Stable success (\%, mean of 3 seeds) on unseen scenes and under sensor noise (on each model's training scene). \pset{} primary set, \rset{} replication. Random-start row: from random starts in every column but the first; obstacle row: its training scene is 10 cars + 5 trees (69.0\% in the empty lot). PPO 3M with the baseline reward: 0.0 everywhere.}
+\label{tab:heldout}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Model & Training scene & 5 cars & 10 cars + 5 trees & Random start & Noise 1\,m & Noise 2\,m\\
+\midrule
+SAC+HER, strict scene\pset{} & \textbf{73.0} & \textbf{70.3} & 55.3 & 39.3 & \textbf{76.7} & \textbf{53.0}\\
+SAC+HER, strict scene\rset{} & 53.3 & 51.7 & 41.7 & 26.0 & 64.0 & 55.3\\
+SAC+HER, strict obstacle scene, 150k\pset{} & 58.0 & 62.7 & \textbf{58.0} & 36.0 & 58.0 & 44.3\\
+SAC+HER, random starts\pset{} & 68.0 & 43.7 & 34.0 & \textbf{48.0} & 36.7 & 7.3\\
+SAC+HER, baseline reward (release) & 48.3 & 47.3 & 35.3 & 36.7 & 34.0 & 11.0\\
+DDPG+HER, strict scene\pset{} & 15.0 & 14.7 & 12.7 & 9.0 & 23.3 & 17.0\\
+PPO, strict scene\pset{} & 6.0 & 6.0 & 5.7 & 2.7 & 5.7 & 11.3\\
+\bottomrule
+\end{tabular}
+\end{table}
+\vspace{-4pt}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.6\textwidth]{keyframes-seed1000000.png}
+\caption{Test seed 1\,000\,000 under the stable protocol, the same scenario for every model (start, approach, first loose touch, end). PPO touches the spot at 9.5\,m/s and crashes into the wall behind it; SAC+HER overshoots, turns back and settles; strict-scene SAC+HER approaches at 0.3\,m/s and holds the spot. GIFs and the outcome and speed plots: \texttt{media/}, \texttt{latex/figures/} in the archive.}
+\label{fig:keyframes}
+\end{figure}
+\vspace{-10pt}
+
+\section{What works, what does not, limitations}
+\textbf{Works:} the shared, reproducible pipeline; SAC+HER that actually stops in the spot; three success definitions from one rollout; the velocity reward with strict termination; start randomization; obstacle retraining for the best SAC+HER seeds. \textbf{Does not:} PPO stopping in the spot (also on the strict scene); success-bonus and heading-weight shaping; training with sensor noise; reliable obstacle retraining across seeds. \textbf{Limitations:} 3 seeds per condition; seeds of one configuration differ by up to 53 points with obstacles and by up to 28 points between machines; unequal budgets (PPO 3M vs 50--150k steps); the strict thresholds are one choice (1\,m, 10$^\circ$, 0.5\,m/s, 1\,s); the strict obstacle scene also accepts reverse parking.
+
+\textbf{Reproduce.} \texttt{uv sync}, then \texttt{poe train}, \texttt{poe evaluate -{}-termination stable} and \texttt{poe report} (see the archive's README); trained models: the \texttt{models-*} releases of \texttt{github.com/adorjannm/EIENAP9-project}.
+\textbf{Team.} Adorján Nagy-Mohos: environment, PPO, the primary sets (strict scene, random starts, obstacles, noise in training). Sándor Baranyi: SAC, HER, training strategies, replications. Máté Kovács: DDPG, evaluation protocol and definitions, report script, final comparison.
+
+{\footnotesize\textbf{References.}
+[1]~E.~Leurent, An environment for autonomous driving decision-making (highway-env), GitHub, 2018.
+[2]~A.~Raffin et al., Stable-Baselines3: reliable reinforcement learning implementations, \emph{JMLR} 22(268), 2021.
+[3]~J.~Schulman et al., Proximal policy optimization algorithms, arXiv:1707.06347, 2017.
+[4]~T.~Haarnoja et al., Soft actor-critic: off-policy maximum entropy deep RL with a stochastic actor, \emph{ICML}, 2018.
+[5]~T.~P.~Lillicrap et al., Continuous control with deep reinforcement learning, \emph{ICLR}, 2016.
+[6]~M.~Andrychowicz et al., Hindsight experience replay, \emph{NeurIPS}, 2017.
+[7]~Automated parking trajectory generation using deep reinforcement learning, arXiv:2504.21071, 2025 (the project's reference paper).\par}
+
+\end{document}

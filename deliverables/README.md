@@ -13,5 +13,5 @@ The course submission: a zip with the code, a two-page report and the slides (50
 
 The numbers come from `docs/results.md` ("Final runs: obstacles and sensor noise in training"),
 the earlier sections it builds on, and the `evaluation-stable*/summary.csv` files of the runs in
-the [`models-final` release](https://github.com/adorjannm/EIENAP9-project/releases/tag/models-final),
+the [`models-final` release](https://github.com/kovacsmate3/robust-autonomous-parking/releases/tag/models-final),
 which also carries both built zips.

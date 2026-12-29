@@ -15,12 +15,14 @@ obstacles, unseen parking situations and sensor noise.
   [docs/commit-ids.md](docs/commit-ids.md) maps the IDs quoted in the documents to the ones
   here. The files, the messages, the names and the dates are as they were. The tag `submission`
   marks the state that was handed in; the commits after it add the licence, this README and
-  that table.
+  that table, and point the release links to this repository.
 - The team's own repository is private. Numbers such as `(#15)` in commit subjects and in the
-  documents are its issues and pull requests, and the links to it in `docs/` and `deliverables/`
-  do not open from here.
-- The trained models were attached to that repository's releases, so they are not here. The
-  results they produced are recorded in [docs/results.md](docs/results.md).
+  documents are its issues and pull requests, and the links to them in `docs/` do not open from
+  here.
+- The trained models are in this repository's [releases](https://github.com/kovacsmate3/robust-autonomous-parking/releases):
+  8 releases with 17 files (models, evaluations, training logs and the two handed-in zips),
+  copied unchanged from the team's repository. The results they produced are recorded in
+  [docs/results.md](docs/results.md).
 
 ## What is in it
 
@@ -133,10 +135,11 @@ The same commands work on Windows, Linux and in CI:
 | `uv run poe ci` | Lint, tests and smoke test; run this before pushing |
 | `uv run poe install-hooks` | Run `poe ci` automatically before every `git push` |
 
-`poe evaluate` and `poe watch` need a trained run, and the models are not in this repository,
-so train one first. `uv run poe train --algo sac --seed 0 --name sac-her-seed0` trains SAC+HER
-for 50 000 steps in the empty lot; the team's six SAC runs, in parallel, took about four hours
-on a CPU.
+`poe evaluate` and `poe watch` need a trained run. Unzip one of the model zips from the
+[releases](https://github.com/kovacsmate3/robust-autonomous-parking/releases) in the
+repository root to get `results/models/<run>/`, or train one:
+`uv run poe train --algo sac --seed 0 --name sac-her-seed0` trains SAC+HER for 50 000 steps in
+the empty lot; the team's six SAC runs, in parallel, took about four hours on a CPU.
 
 GitHub Actions runs lint and tests on Linux for every pull request and push to `main`.
 

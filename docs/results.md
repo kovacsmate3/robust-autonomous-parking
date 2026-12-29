@@ -5,9 +5,9 @@ on the 100 fixed `TEST_SEEDS`. Model files and logs are kept under `results/`, w
 ignores, so the numbers are recorded here.
 
 The trained SAC and DDPG models are attached to the
-[`models-sac-ddpg` release](https://github.com/adorjannm/EIENAP9-project/releases/tag/models-sac-ddpg),
+[`models-sac-ddpg` release](https://github.com/kovacsmate3/robust-autonomous-parking/releases/tag/models-sac-ddpg),
 the models trained with parked cars and trees (#49) to the
-[`models-obstacles` release](https://github.com/adorjannm/EIENAP9-project/releases/tag/models-obstacles).
+[`models-obstacles` release](https://github.com/kovacsmate3/robust-autonomous-parking/releases/tag/models-obstacles).
 Unzip them in the repository root to get `results/models/<run>/`, then `poe evaluate` or
 `poe watch` them.
 
@@ -639,7 +639,7 @@ SAC+HER trained on `configs/environment_strict.yaml` with Gaussian position nois
 `-dirty` in `run.yaml` is an untracked `.claude/` folder only), one machine (Windows host, AMD RX
 6700 XT, ROCm PyTorch), three or four runs at a time; an obstacle run took about 2.5 to 3 hours, a 100k
 noise run about 1.3 hours. Models, run files, monitor CSVs and every evaluation are in the
-[`models-final` release](https://github.com/adorjannm/EIENAP9-project/releases/tag/models-final).
+[`models-final` release](https://github.com/kovacsmate3/robust-autonomous-parking/releases/tag/models-final).
 
 ```bash
 uv run poe train --algo sac --seed 0 --env-config configs/environment_obstacles_strict.yaml \

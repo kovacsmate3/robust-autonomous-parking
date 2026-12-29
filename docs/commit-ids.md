@@ -1,11 +1,12 @@
 # Commit IDs
 
 Two e-mail addresses on this mirror's commits were replaced with their owners' GitHub no-reply
-addresses. That changes every commit ID, so the IDs quoted in this folder's documents, which are
-the team repository's, do not resolve here. This table gives the ID each of them has in this
-mirror. Dates and subjects are unchanged, so any other commit can be found by them.
+addresses. That changes every commit ID, so the IDs quoted in this folder's documents and in the
+release descriptions, which are the team repository's, do not resolve here. This table gives the
+ID each of them has in this mirror. Dates and subjects are unchanged, so any other commit can be
+found by them.
 
-| In the documents | Here | Date | Subject |
+| In the team's repository | Here | Date | Subject |
 | --- | --- | --- | --- |
 | `629b479` | `a9e632c` | 2026-10-21 | Merge pull request #38 from adorjannm/feature/flaky-env-checker |
 | `5a0c2b5` | `5a2265f` | 2026-10-22 | Add SAC with HER and a crash-aware compute_reward (#15) |
@@ -21,6 +22,8 @@ mirror. Dates and subjects are unchanged, so any other commit can be found by th
 | `cee71b1` | `f2e2d6c` | 2026-10-28 | Train on a changed environment with poe train --set (#12) |
 | `d4be47c` | `042d4e6` | 2026-10-28 | Add an optional trees curriculum to training (#49) |
 | `3e18656` | `aefbbfe` | 2026-10-29 | Add poe report: every results table and figure from the run directories (#30) |
+| `995a822` | `2752abf` | 2026-10-29 | Merge pull request #59 from adorjannm/feature/evaluation-definitions |
 | `b6cf776` | `f50bc64` | 2026-10-29 | Document the success reward and reverse parking (#49) |
 | `ee088fb` | `4117a19` | 2026-10-29 | Merge pull request #58 from adorjannm/feature/strict-scene-and-checkpoints |
 | `0364528` | `94f58c4` | 2026-10-30 | Merge pull request #66 from adorjannm/feature/report-crash-runs |
+| `168550f` | `ec341ee` | 2026-10-30 | Save the replay buffer with checkpoints so crashed runs resume (#63) |
